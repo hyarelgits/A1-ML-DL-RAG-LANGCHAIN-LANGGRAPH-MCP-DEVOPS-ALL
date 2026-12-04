@@ -1,0 +1,80 @@
+
+From your screenshot, the package.json looks correct:
+
+
+
+"dependencies": {
+  "react": "^18.2.0",
+  "react-dom": "^18.2.0",
+  "react-scripts": "^4.1.0"
+}
+The issue is likely that node_modules has not been installed or the installation failed.
+
+Run these commands from:
+
+
+
+cd /home/devops/Desktop/security_incident_project/frontend
+Check Node/NPM
+
+
+node -v
+npm -v
+Install Dependencies
+
+
+npm install
+Wait until installation completes.
+
+Verify react-scripts
+
+
+ls node_modules/react-scripts
+If the folder exists:
+
+
+
+npm start
+If npm install fails
+Delete old files and reinstall:
+
+
+
+rm -rf node_modules
+rm -f package-lock.json
+ 
+npm cache clean --force
+npm install
+Then:
+
+
+
+npm start
+If you get dependency conflicts
+Try:
+
+
+
+npm install --legacy-peer-deps
+or
+
+
+
+npm install react-scripts@4.0.3 --save
+followed by:
+
+
+
+npm start
+Please run and paste the output of:
+
+
+node -v
+npm -v
+npm install
+The npm install output will show the exact cause if the packages are not getting installed.
+
+
+
+
+
