@@ -114,6 +114,140 @@ col.add(
     documents=documents,
     ids=ids
 )
+==============
+
+Step 6: Add Dynamic Loading Message
+
+print("Loading documents...")
+
+for idx, file in enumerate(Path("docs").glob("*.txt")):
+    print(f"Loading {file}")
+
+
+=======
+
+
+Output:
+
+Plain Text
+Loading docs/phishing.txt
+Loading docs/bruteforce.txt
+Loading docs/sqlinjection.txt
+Loading docs/ransomware.txt
+
+=
+
+
+Step 7: Run RAG
+Shell
+python3 rag.py
+
+Expected:
+
+Plain Text
+RAG Started...
+Loading docs/phishing.txt
+Loading docs/bruteforce.txt
+Loading docs/sqlinjection.txt
+Loading docs/ransomware.txt
+ChromaDB Loaded
+
+
+========
+
+Step 8: Add Interactive Chat
+
+At the bottom of rag.py:
+
+Python
+
+while True:
+
+    question = input("\nAsk Question: ")
+
+    if question.lower() == "exit":
+        break
+
+    print(ask(question))
+
+
+
+==============
+
+
+Step 9: Test Queries
+
+Query:
+
+Plain Text
+Ask Question:
+what is phishing
+
+Result:
+
+Plain Text
+Retrieved:
+Phishing attack uses fake login pages to steal credentials.
+
+Query:
+
+Plain Text
+how brute force works
+
+Result:
+
+Plain Text
+Retrieved:
+Brute force attack attempts many passwords repeatedly.
+
+Query:
+
+Plain Text
+sql injection critical
+
+Result:
+
+Plain Text
+Retrieved:
+SQL injection happens when user input is executed as SQL.
+ 
+Decision:
+ESCALATE - Call Senior Team
+ 
+MCP Tools Used:
+send_alert + check_logs
+Final Architecture
+Plain Text
+security_incident_project/
+│
+├── backend/
+├── frontend/
+├── jenkins/
+├── k8s/
+├── monitoring/
+│
+├── rag/
+│ ├── rag.py
+│ │
+│ └── docs/
+│ ├── phishing.txt
+│ ├── bruteforce.txt
+│ ├── sqlinjection.txt
+│ ├── ransomware.txt
+│ ├── malware.txt
+│ ├── ddos.txt
+│ └── incident_response.txt
+│
+└── venv/
+Then what happens?
+
+When you add a new file:
+
+Plain Text
+
+
+
+
 
 
 =======
