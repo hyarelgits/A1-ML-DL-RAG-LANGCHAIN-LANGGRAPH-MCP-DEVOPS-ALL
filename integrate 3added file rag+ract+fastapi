@@ -1,3 +1,442 @@
+rom the screenshot, your React UI is already calling the backend and showing:
+
+Plain Text
+Ask AI - RAG + LangChain + LangGraph + MCP
+
+When you type:
+
+Plain Text
+how brute force works
+
+it returns:
+
+Plain Text
+Retrieved from ChromaDB...
+
+This means:
+
+Plain Text
+React UI
+↓
+FastAPI Backend
+↓
+RAG (rag.py)
+↓
+ChromaDB
+↓
+Response
+↓
+React UI
+
+So after adding new .txt files into rag/docs, you need to make the frontend call the RAG endpoint and display richer information.
+
+Step 1: Find React Source
+
+Go to frontend folder:
+
+Shell
+cd frontend
+
+Look for:
+
+Shell
+
+
+find src -type f
+
+
+
+frontend/
+└── src/
+    ├── App.js
+    ├── App.jsx
+    ├── components/
+    └── pages/
+
+
+
+Open:
+
+Shell
+cat src/App.js
+
+or
+
+Shell
+cat src/App.jsx
+
+
+
+Step 2: Find API Call
+
+Look for something like:
+
+JavaScript
+axios.get(...)
+
+or
+
+JavaScript
+fetch(...)
+
+
+example
+
+const askAI = async () => {
+
+  const response = await fetch(
+      `http://192.168.11.139:8000/ask?q=${question}`
+  );
+
+  const data = await response.json();
+
+  setAnswer(data.answer);
+};
+
+
+
+===========================
+
+
+# rag.py
+
+import chromadb
+from pathlib import Path
+
+print("RAG Started...")
+
+# Create ChromaDB Client
+client = chromadb.Client()
+
+# Create Collection
+col = client.get_or_create_collection("incidents")
+
+# Store source file names
+sources = {}
+
+# Remove old records (optional)
+try:
+    existing = col.get()
+
+    if existing["ids"]:
+        col.delete(ids=existing["ids"])
+
+except Exception:
+    pass
+
+documents = []
+ids = []
+
+print("Loading documents...")
+
+# Load all txt files from docs folder
+for idx, file in enumerate(Path("docs").glob("*.txt")):
+
+    print(f"Loading: {file.name}")
+
+    with open(file, "r", encoding="utf-8") as f:
+
+        content = f.read()
+
+        documents.append(content)
+
+        ids.append(str(idx))
+
+        sources[str(idx)] = file.name
+
+# Add documents into ChromaDB
+if documents:
+
+    col.add(
+        documents=documents,
+        ids=ids
+    )
+
+print(f"ChromaDB Loaded {len(documents)} files")
+
+
+def retrieve(question):
+
+    result = col.query(
+        query_texts=[question],
+        n_results=1
+    )
+
+    document = result["documents"][0][0]
+
+    document_id = result["ids"][0][0]
+
+    source_file = sources.get(document_id, "Unknown")
+
+    return {
+        "document": document,
+        "source": source_file
+    }
+
+
+def decide(question, retrieved_doc):
+
+    q = question.lower()
+
+    if (
+        "critical" in q
+        or "sql" in q
+        or "injection" in q
+        or "ransomware" in q
+    ):
+
+        return "ESCALATE - Call Senior Team"
+
+    return "SUGGEST - Block IP, Reset Password"
+
+
+def mcp_tools(action):
+
+    if action == "ESCALATE - Call Senior Team":
+
+        return [
+            "send_alert",
+            "check_logs"
+        ]
+
+    return [
+        "block_ip",
+        "check_logs"
+    ]
+
+
+def ask(question):
+
+    retrieved = retrieve(question)
+
+    decision = decide(
+        question,
+        retrieved["document"]
+    )
+
+    tools = mcp_tools(decision)
+
+    return {
+
+        "question": question,
+
+        "source_file": retrieved["source"],
+
+        "retrieved_document":
+            retrieved["document"],
+
+        "decision": decision,
+
+        "tools": tools
+
+    }
+
+
+# Test Queries
+
+print("\n--------------------------------")
+
+response1 = ask(
+    "fake login page"
+)
+
+print(response1)
+
+print("\n--------------------------------")
+
+response2 = ask(
+    "SQL injection critical"
+)
+
+print(response2)
+
+print("\n--------------------------------")
+
+print("RAG Ready")
+
+# Interactive Chat
+
+while True:
+
+    question = input(
+        "\nAsk Question (exit to quit): "
+    )
+
+    if question.lower() == "exit":
+        break
+
+    result = ask(question)
+
+    print("\nQuestion:")
+    print(result["question"])
+
+    print("\nSource File:")
+    print(result["source_file"])
+
+    print("\nRetrieved Document:")
+    print(result["retrieved_document"])
+
+    print("\nDecision:")
+    print(result["decision"])
+
+    print("\nTools:")
+    print(", ".join(result["tools"]))
+
+
+============================
+
+
+Example Query
+Plain Text
+Ask Question:
+sql injection critical
+
+Output:
+
+Plain Text
+Question:
+sql injection critical
+ 
+Source File:
+sqlinjection.txt
+ 
+Retrieved Document:
+SQL injection happens when user input is executed as SQL.
+ 
+Decision:
+ESCALATE - Call Senior Team
+ 
+Tools:
+send_alert, check_logs
+
+The next step would be to connect this ask() output to your FastAPI /ask endpoint, and then modify the React UI to show:
+
+Source File
+Retrieved Document
+Decision
+MCP Tools
+
+instead of only showing a single answer string. This will make the portal look much more like a real SOC RAG application.
+
+
+============
+
+
+fast api 
+
+
+Yes. To make the whole flow work properly:
+
+Plain Text
+React UI
+↓
+FastAPI
+↓
+RAG
+↓
+ChromaDB
+↓
+LangGraph Decision
+↓
+MCP Tools
+↓
+JSON Response
+↓
+React UI
+
+you should modify FastAPI and React together.
+
+1. FastAPI Backend
+
+Suppose your structure is:
+
+Plain Text
+backend/
+├── main.py
+└── rag/
+├── rag.py
+└── docs/
+
+
+
+=======
+
+main.py 
+
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from rag.rag import ask
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.get("/")
+def health():
+    return {"status": "running"}
+
+
+@app.get("/ask")
+def ask_ai(q: str):
+
+    result = ask(q)
+
+    return result
+
+
+
+
+==============
+
+
+
+Run:
+
+Shell
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+Test API
+
+Browser:
+
+Plain Text
+http://192.168.11.139:8000/ask?q=sql injection critical
+
+Expected:
+
+JSON
+{
+"question":"sql injection critical",
+"source_file":"sqlinjection.txt",
+"retrieved_document":"SQL Injection happens when user input is executed as SQL.",
+"decision":"ESCALATE - Call Senior Team",
+"tools":[
+"send_alert",
+"check_logs"
+]
+}
+2. React Changes
+
+Open:
+
+Shell
+frontend/src/App.js
+
+or
+
+
+
+
+
+==============
+
 from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
