@@ -1,0 +1,526 @@
+from fastapi import FastAPI, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+import sqlite3
+import chromadb
+import shutil
+import pickle
+import os
+from pathlib import Path
+
+# =====================================================
+# FASTAPI
+# =====================================================
+
+app = FastAPI(title="Security Incident AI")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+# =====================================================
+# PATHS
+# =====================================================
+
+BASE_DIR = os.path.dirname(__file__)
+
+DB = os.path.join(BASE_DIR, "security.db")
+
+MODEL_PATH = os.path.join(BASE_DIR, "model.pkl")
+
+DOCS_PATH = os.path.join(BASE_DIR, "docs")
+
+os.makedirs(DOCS_PATH, exist_ok=True)
+
+# =====================================================
+# OPTIONAL MODEL
+# =====================================================
+
+try:
+
+    MODEL = pickle.load(
+        open(MODEL_PATH, "rb")
+    )
+
+    print(
+        f"Model Loaded: {MODEL_PATH}"
+    )
+
+except Exception as e:
+
+    MODEL = None
+
+    print(
+        f"Model not loaded: {e}"
+    )
+
+# =====================================================
+# SQLITE DATABASE
+# =====================================================
+
+def init_db():
+
+    con = sqlite3.connect(DB)
+
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS incidents
+    (
+        id INTEGER PRIMARY KEY,
+        title TEXT,
+        description TEXT,
+        severity TEXT,
+        source_ip TEXT,
+        status TEXT,
+        predicted_label TEXT,
+        cluster INTEGER
+    )
+    """)
+
+    con.execute("""
+    INSERT OR IGNORE INTO incidents
+    VALUES
+    (
+      1,
+      'Phishing Login',
+      'Fake login page',
+      'high',
+      '192.168.1.10',
+      'open',
+      'malware',
+      0
+    )
+    """)
+
+    con.execute("""
+    INSERT OR IGNORE INTO incidents
+    VALUES
+    (
+      2,
+      'Brute Force',
+      'Many login fails',
+      'medium',
+      '10.0.0.5',
+      'open',
+      'bruteforce',
+      1
+    )
+    """)
+
+    con.execute("""
+    INSERT OR IGNORE INTO incidents
+    VALUES
+    (
+      3,
+      'SQL Injection',
+      'OR 1=1 in URL',
+      'critical',
+      '172.16.0.2',
+      'open',
+      'injection',
+      0
+    )
+    """)
+
+    con.commit()
+
+    con.close()
+
+init_db()
+
+# =====================================================
+# CHROMADB RAG
+# =====================================================
+
+client = chromadb.Client()
+
+collection = client.get_or_create_collection(
+    "incidents"
+)
+
+sources = {}
+
+def build_vector_db():
+
+    global sources
+
+    sources = {}
+
+    try:
+
+        old = collection.get()
+
+        if old["ids"]:
+
+            collection.delete(
+                ids=old["ids"]
+            )
+
+    except:
+        pass
+
+    documents = []
+
+    ids = []
+
+    files = list(
+        Path(DOCS_PATH).glob("*.txt")
+    )
+
+    for idx, file in enumerate(files):
+
+        with open(
+            file,
+            "r",
+            encoding="utf-8"
+        ) as f:
+
+            content = f.read()
+
+            documents.append(content)
+
+            ids.append(str(idx))
+
+            sources[str(idx)] = file.name
+
+    if documents:
+
+        collection.add(
+            documents=documents,
+            ids=ids
+        )
+
+        print(
+            f"Loaded {len(documents)} files into ChromaDB"
+        )
+
+build_vector_db()
+
+# =====================================================
+# PYDANTIC
+# =====================================================
+
+class Incident(BaseModel):
+
+    title: str
+
+    description: str
+
+    severity: str
+
+    source_ip: str
+
+# =====================================================
+# RAG FUNCTIONS
+# =====================================================
+
+def retrieve(question):
+
+    result = collection.query(
+        query_texts=[question],
+        n_results=1
+    )
+
+    document = result["documents"][0][0]
+
+    document_id = result["ids"][0][0]
+
+    source_file = sources.get(
+        document_id,
+        "unknown"
+    )
+
+    return {
+
+        "document": document,
+
+        "source_file": source_file
+
+    }
+
+def decide(question):
+
+    q = question.lower()
+
+    if (
+        "critical" in q
+        or "sql" in q
+        or "injection" in q
+        or "ransomware" in q
+    ):
+
+        return "ESCALATE - Call Senior Team"
+
+    return "SUGGEST - Block IP, Reset Password"
+
+def mcp_tools(action):
+
+    if action == "ESCALATE - Call Senior Team":
+
+        return [
+            "send_alert",
+            "check_logs"
+        ]
+
+    return [
+        "block_ip",
+        "check_logs"
+    ]
+
+def ask(question):
+
+    retrieved = retrieve(question)
+
+    decision = decide(question)
+
+    tools = mcp_tools(decision)
+
+    return {
+
+        "question": question,
+
+        "source_file":
+            retrieved["source_file"],
+
+        "retrieved_document":
+            retrieved["document"],
+
+        "decision":
+            decision,
+
+        "tools":
+            tools
+
+    }
+
+# =====================================================
+# ROOT
+# =====================================================
+
+@app.get("/")
+def home():
+
+    return {
+
+        "message":
+            "Security Incident AI Running"
+
+    }
+
+# =====================================================
+# INCIDENTS
+# =====================================================
+
+@app.get("/incidents")
+def incidents():
+
+    con = sqlite3.connect(DB)
+
+    con.row_factory = sqlite3.Row
+
+    rows = [
+
+        dict(r)
+
+        for r in con.execute(
+            "SELECT * FROM incidents"
+        )
+
+    ]
+
+    con.close()
+
+    return rows
+
+@app.post("/incidents")
+def create_incident(data: Incident):
+
+    label = (
+        "malware"
+        if "login"
+        in data.description.lower()
+        else "anomaly"
+    )
+
+    cluster = (
+
+        1
+
+        if data.severity.lower()
+        in ["high", "critical"]
+
+        else 0
+
+    )
+
+    con = sqlite3.connect(DB)
+
+    con.execute(
+        """
+        INSERT INTO incidents
+        (
+            title,
+            description,
+            severity,
+            source_ip,
+            status,
+            predicted_label,
+            cluster
+        )
+        VALUES
+        (?,?,?,?,?,?,?)
+        """,
+        (
+            data.title,
+            data.description,
+            data.severity,
+            data.source_ip,
+            "open",
+            label,
+            cluster
+        )
+    )
+
+    con.commit()
+
+    con.close()
+
+    return {
+
+        "status":
+            "created",
+
+        "predicted_label":
+            label,
+
+        "cluster":
+            cluster
+
+    }
+
+# =====================================================
+# PREDICT
+# =====================================================
+
+@app.get("/predict/{text}")
+def predict(text: str):
+
+    label = (
+        "malware"
+        if "login"
+        in text.lower()
+        else "anomaly"
+    )
+
+    return {
+
+        "text": text,
+
+        "predicted_label":
+            label
+
+    }
+
+# =====================================================
+# RAG
+# =====================================================
+
+@app.get("/rag/{question}")
+def rag(question: str):
+
+    return ask(question)
+
+# =====================================================
+# DOCUMENTS
+# =====================================================
+
+@app.get("/documents")
+def documents():
+
+    files = []
+
+    for file in os.listdir(DOCS_PATH):
+
+        if file.endswith(".txt"):
+
+            files.append(file)
+
+    return {
+
+        "total_files":
+            len(files),
+
+        "files":
+            files
+
+    }
+
+# =====================================================
+# UPLOAD
+# =====================================================
+
+@app.post("/upload")
+async def upload_file(
+    file: UploadFile = File(...)
+):
+
+    file_path = os.path.join(
+        DOCS_PATH,
+        file.filename
+    )
+
+    with open(
+        file_path,
+        "wb"
+    ) as buffer:
+
+        shutil.copyfileobj(
+            file.file,
+            buffer
+        )
+
+    build_vector_db()
+
+    return {
+
+        "status":
+            "success",
+
+        "file":
+            file.filename
+
+    }
+
+# =====================================================
+# HEALTH
+# =====================================================
+
+@app.get("/rag-health")
+def rag_health():
+
+    return {
+
+        "status":
+            "running",
+
+        "vectordb":
+            "ChromaDB",
+
+        "documents":
+            len(
+                os.listdir(
+                    DOCS_PATH
+                )
+            )
+
+    }
+
+# =====================================================
+# RUN
+# =====================================================
+
+# uvicorn main:app --host 0.0.0.0 --port 8000 --reload
