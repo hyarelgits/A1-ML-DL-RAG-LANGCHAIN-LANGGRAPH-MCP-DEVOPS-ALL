@@ -1,0 +1,1167 @@
+CUSTOMER VALUE PREDICTOR - WAY 2 - JAVA + PYTHON MICROSERVICES - FULL PROJECT
+========================================================================================
+Frontend: React JS + CSS - Backend: Java Spring Boot (Main) + Python FastAPI (ML Service)
+ML: Python Advanced - XGBoost + LightGBM + CatBoost + Optuna + SHAP + MLflow
+RAG: ChromaDB + 10 Files + LangChain + LangGraph + MCP
+Database: PostgreSQL
+Author: Hyarel Sonawane - Way 2 Microservices
+Run On: Ubuntu VM
+
+========================================================================================
+PART 0 - ARCHITECTURE - WAY 2 - MICROSERVICES - SHOW THIS TO PARTICIPANTS
+========================================================================================
+Full Flow - Way 2:
+
+  React JS + CSS (Port 3000) - Frontend - User types, clicks Predict, Asks RAG
+    |
+    | Calls Java First - Main Backend
+    v
+  Java Spring Boot (Port 8080) - Main Backend - Login, Customers, History, Save, Security
+    |
+    | Java calls Python internally for ML + RAG only
+    v
+  Python FastAPI (Port 8000) - ML Service - XGBoost Predict + RAG + LangChain + LangGraph + MCP
+    |
+    v
+  PostgreSQL (Port 5432) - Database - Both Java + Python connect to SAME DB
+    Tables: customers, predictions, rag_logs
+
+Why Way 2 Is Best:
+  Java = Enterprise Backend - Secure, Many Users, Login, JWT, Company Standard - Infosys, Barclays use Java
+  Python = AI Brain - XGBoost, RAG, LangChain, LangGraph - Best in Python, Hard in Java
+  React + CSS = Frontend - React for logic, CSS for look
+  If you show only Python, interviewer says Good AI but no Java. If you show only Java, interviewer says Good Java but no AI.
+  If you show Java + Python + React + CSS + PostgreSQL + XGBoost + RAG - Interviewer says Full Solution Architect Project.
+
+Ports - Very Important - No Clash:
+  React = 3000
+  Java Spring Boot = 8080
+  Python FastAPI ML = 8000
+  PostgreSQL = 5432
+  ChromaDB = Local folder ./chroma_db - No port, file based
+
+What Each Service Does:
+  Java (8080):
+    - GET /api/customers - Get 20 customers from PostgreSQL
+    - GET /api/history - Get prediction history from PostgreSQL
+    - POST /api/predict - Takes input, calls Python ML /ml-predict, saves to PostgreSQL, returns to React
+    - POST /api/rag-ask - Takes question, calls Python RAG /ml-rag-ask, saves to rag_logs, returns to React
+    - GET /api/mcp-tools - Returns MCP tools list - From Python or hardcoded in Java
+    - Login / Security - Spring Security + JWT - For real project
+  Python (8000):
+    - GET /ml-predict - XGBoost Predict - Called ONLY by Java, not by React directly - Microservices rule: React -> Java -> Python
+    - GET /ml-rag-ask - RAG via LangGraph + LangChain + ChromaDB - Called ONLY by Java
+    - GET /ml-mcp-tools - MCP tools list
+  React (3000):
+    - Calls ONLY Java (8080), NEVER calls Python directly - This is Microservices clean architecture
+    - Shows Form + Predict Result + RAG Answer + MCP Tools + 2 Tables + Graph + CSS styling
+
+========================================================================================
+PART 1 - PREREQUISITES - UBUNTU VM - JAVA + PYTHON + NODE + POSTGRESQL
+========================================================================================
+Step 0.1 - Check Ubuntu:
+  lsb_release -a
+  Expected: Ubuntu 22.04 or 24.04
+
+Step 0.2 - Update Ubuntu:
+  sudo apt update
+  sudo apt upgrade -y
+
+Step 0.3 - Install Python:
+  python3 --version
+  Expected: Python 3.10 / 3.11 / 3.12
+  If not: sudo apt install python3 python3-pip python3-venv -y
+
+Step 0.4 - Install Java 21 - For Spring Boot - NEW
+  java --version
+  Expected: Java 21 - openjdk 21
+  If not installed:
+    sudo apt install openjdk-21-jdk -y
+    # openjdk-21-jdk = Java 21 Development Kit - JDK = To compile + run Java
+    java --version
+    javac --version
+    # javac = Java compiler - Expected: javac 21
+  Set JAVA_HOME (Optional but good):
+    echo $JAVA_HOME
+    # If empty, set:
+    export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+    echo $JAVA_HOME
+
+Error: java: command not found - Solution: sudo apt install openjdk-21-jdk -y, close terminal, open new
+
+Step 0.5 - Install Maven - For Java Libraries - Like pip for Python - NEW
+  mvn --version
+  Expected: Apache Maven 3.9.x, Java 21
+  If not:
+    sudo apt install maven -y
+    mvn --version
+  Maven = To download Spring Boot libraries - Like pip install for Python, Maven downloads Java jars
+
+Step 0.6 - Install Node.js - For React:
+  node --version
+  Expected: v18 or v20
+  If not: curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - ; sudo apt install nodejs -y ; node --version ; npm --version
+
+Step 0.7 - VS Code (Optional):
+  sudo snap install code --classic
+
+Step 0.8 - Make Project Folders - 3 Folders - Microservices Structure
+  mkdir customer-microservices
+  cd customer-microservices
+  mkdir java-backend
+  mkdir python-ml-service
+  mkdir react-frontend
+  # java-backend = Java Spring Boot - Port 8080
+  # python-ml-service = Python FastAPI ML + RAG - Port 8000
+  # react-frontend = React JS + CSS - Port 3000 - We will create React inside this folder with create-react-app later
+  ls
+  Expected: java-backend, python-ml-service, react-frontend
+  pwd - Expected: /home/ubuntu/customer-microservices
+
+========================================================================================
+PART 2 - INSTALL POSTGRESQL - SAME DB FOR JAVA + PYTHON
+========================================================================================
+Step 1.1 - Install PostgreSQL:
+  sudo apt install postgresql postgresql-contrib -y
+  sudo service postgresql status
+  If not running: sudo service postgresql start
+  psql --version
+
+Step 1.2 - Set Password:
+  sudo -u postgres psql
+  Inside:
+    ALTER USER postgres PASSWORD 'postgres123';
+  Expected: ALTER ROLE
+    \q
+
+Step 1.3 - Create Database:
+  sudo -u postgres psql
+  Inside:
+    CREATE DATABASE customer_db;
+    \l - Check customer_db exists
+    \q
+
+Step 1.4 - Create Tables - customers + predictions + rag_logs
+  sudo -u postgres psql -d customer_db
+  Inside:
+    CREATE TABLE customers (id SERIAL PRIMARY KEY, age INT, monthly_spend INT, visits INT, tenure_months INT, high_value INT);
+    CREATE TABLE predictions (id SERIAL PRIMARY KEY, age INT, monthly_spend INT, visits INT, tenure_months INT, predicted_label TEXT, predicted_spend FLOAT, model_used TEXT DEFAULT 'xgboost', shap_reason TEXT, created_at TIMESTAMP DEFAULT NOW());
+    CREATE TABLE rag_logs (id SERIAL PRIMARY KEY, question TEXT, answer TEXT, sources TEXT, created_at TIMESTAMP DEFAULT NOW());
+    \dt - Should show 3 tables
+    \q
+Error: relation already exists - Solution: DROP TABLE customers; DROP TABLE predictions; DROP TABLE rag_logs; Then CREATE again
+
+========================================================================================
+PART 3 - CREATE 10 RAG FILES - 10 DIFFERENT CUSTOMERS - FOR PYTHON ML SERVICE
+========================================================================================
+Folder: customer-microservices/python-ml-service/rag_docs/
+  mkdir -p python-ml-service/rag_docs
+  cd python-ml-service/rag_docs - Create 10 files here, then cd back
+
+File 1: rag_docs/customer_01_pune_young.txt
+  Customer: Rahul, Age 25, City Pune, Monthly Spend 500, Visits 2, Tenure 3 months, Type Normal Customer.
+  Point of view: Young customer, just started job, low budget, visits less, needs discount offer, needs starter plan.
+  Recommendation: Give 10% starter discount, send WhatsApp offer, do not push premium plan.
+
+File 2: rag_docs/customer_02_mumbai_mid.txt
+  Customer: Priya, Age 30, City Mumbai, Monthly Spend 1200, Visits 5, Tenure 12 months, Type Normal Customer.
+  Point of view: Stable job, medium spend, visits regularly, can upgrade if given EMI option.
+  Recommendation: Offer EMI plan, show mid plan benefits, invite to loyalty program.
+
+File 3: rag_docs/customer_03_pune_high.txt
+  Customer: Amit, Age 35, City Pune, Monthly Spend 2500, Visits 8, Tenure 18 months, Type High Value Customer.
+  Point of view: High spend, high visits, long tenure, loyal, expects premium service, VIP support.
+  Recommendation: Give VIP support, premium plan, early access to new offers, personal manager.
+
+File 4: rag_docs/customer_04_delhi_vip.txt
+  Customer: Sneha, Age 45, City Delhi, Monthly Spend 4000, Visits 12, Tenure 24 months, Type High Value Customer.
+  Point of view: VIP, very high spend, visits almost weekly, long tenure, will churn if service drops.
+  Recommendation: VIP lounge, dedicated manager, birthday gift, priority complaint resolution.
+
+File 5: rag_docs/customer_05_nashik_low.txt
+  Customer: Rohit, Age 28, City Nashik, Monthly Spend 800, Visits 3, Tenure 6 months, Type Normal Customer.
+  Point of view: Price sensitive, low spend, needs low cost plan, sensitive to price increase.
+  Recommendation: Keep low cost plan, do not increase price, give combo offer.
+
+File 6: rag_docs/customer_06_bangalore_premium.txt
+  Customer: Anjali, Age 50, City Bangalore, Monthly Spend 5000, Visits 15, Tenure 36 months, Type High Value Customer.
+  Point of view: Premium, highest spend, highest visits, longest tenure, brand ambassador.
+  Recommendation: Premium + Referral bonus, ask for review, invite to referral program.
+
+File 7: rag_docs/customer_07_kolhapur_new.txt
+  Customer: Vikram, Age 22, City Kolhapur, Monthly Spend 300, Visits 1, Tenure 2 months, Type Normal Customer.
+  Point of view: New customer, very low spend, needs education, needs onboarding.
+  Recommendation: Onboarding call, explain benefits, give first month free trial.
+
+File 8: rag_docs/customer_08_hyderabad_growing.txt
+  Customer: Pooja, Age 38, City Hyderabad, Monthly Spend 3000, Visits 9, Tenure 20 months, Type High Value Customer.
+  Point of view: Growing customer, spend increasing month by month, will become VIP soon.
+  Recommendation: Show growth chart, offer upgrade to VIP in 2 months, give growth reward.
+
+File 9: rag_docs/customer_09_chennai_loyal.txt
+  Customer: Karan, Age 42, City Chennai, Monthly Spend 3500, Visits 10, Tenure 22 months, Type High Value Customer.
+  Point of view: Loyal, never missed payment, high visits, trusts brand.
+  Recommendation: Loyalty points, long tenure gift, ask for testimonial.
+
+File 10: rag_docs/customer_10_shirdi_budget.txt
+  Customer: Meera, Age 27, City Shirdi, Monthly Spend 700, Visits 2, Tenure 4 months, Type Normal Customer.
+  Point of view: Budget customer, low spend, visits less, needs budget plan, may churn if price high.
+  Recommendation: Budget plan, monthly reminder, small discount to retain.
+
+Why 10 Files? RAG searches by meaning, finds correct file, answers from file. Example: Young Pune low spend -> File 1. VIP Delhi -> File 4.
+
+========================================================================================
+PART 4 - CREATE customers.csv - To Load Into PostgreSQL
+========================================================================================
+File: customer-microservices/python-ml-service/customers.csv
+age,monthly_spend,visits,tenure_months,high_value
+25,500,2,3,0
+30,1200,5,12,0
+35,2500,8,18,1
+45,4000,12,24,1
+28,800,3,6,0
+50,5000,15,36,1
+22,300,1,2,0
+38,3000,9,20,1
+42,3500,10,22,1
+27,700,2,4,0
+33,1800,6,14,0
+48,4500,13,30,1
+29,900,4,7,0
+40,3200,9,21,1
+31,1500,5,10,0
+46,4200,11,28,1
+24,400,2,3,0
+36,2700,7,16,1
+44,3800,11,25,1
+26,600,3,5,0
+
+========================================================================================
+PART 5 - PYTHON ML SERVICE - SETUP - Port 8000 - Advanced Libraries
+========================================================================================
+Step 5.1 - Create Python Venv + Install Advanced Libraries
+  cd customer-microservices/python-ml-service
+  python3 -m venv venv
+  source venv/bin/activate
+  pip install fastapi uvicorn pandas polars scikit-learn xgboost lightgbm catboost optuna shap mlflow joblib psycopg2-binary chromadb langchain langchain-community langgraph sentence-transformers pydantic
+  # fastapi = API for ML service
+  # uvicorn = run fastapi
+  # pandas + polars = data - polars faster for big data
+  # scikit-learn = Pipeline, metrics
+  # xgboost = ADVANCED - Main model - Replaces Linear + Logistic
+  # lightgbm = Faster for big data
+  # catboost = Best for categorical
+  # optuna = Auto tuning
+  # shap = Explain WHY
+  # mlflow = Track model version
+  # joblib = Fast save/load
+  # psycopg2-binary = Connect PostgreSQL
+  # chromadb = RAG Vector DB
+  # langchain = Chain: Question -> Retrieve -> Answer
+  # langgraph = Graph: Retrieve -> Check -> Answer OR Re-Retrieve - Loop
+  # sentence-transformers = Embedding - Text to vector
+  # pydantic = Validation
+  Expected: Successfully installed - Takes 3-5 minutes
+
+Step 5.2 - Load CSV Into PostgreSQL - load_to_postgres.py
+File: python-ml-service/load_to_postgres.py
+# load_to_postgres.py - Load CSV into PostgreSQL - Run once
+import pandas as pd # pandas - read CSV
+import psycopg2 # psycopg2 - connect PostgreSQL
+df = pd.read_csv("customers.csv") # read CSV
+print("CSV loaded, rows:", len(df)) # Expected: 20
+conn = psycopg2.connect(host="localhost", dbname="customer_db", user="postgres", password="postgres123") # connect - Same password
+cur = conn.cursor() # cursor
+for index, row in df.iterrows(): # loop 20 rows
+    cur.execute("INSERT INTO customers (age, monthly_spend, visits, tenure_months, high_value) VALUES (%s, %s, %s, %s, %s)", (int(row["age"]), int(row["monthly_spend"]), int(row["visits"]), int(row["tenure_months"]), int(row["high_value"]))) # INSERT
+conn.commit() # commit - save
+print("20 customers inserted") # done
+cur.close() # close
+conn.close() # close
+Run:
+  python3 load_to_postgres.py
+Expected: CSV loaded, rows: 20 / 20 customers inserted
+Check: sudo -u postgres psql -d customer_db - SELECT COUNT(*) FROM customers; - Expected: 20 - \q
+Error: duplicate 40 - Solution: DELETE FROM customers; Then run again once
+
+Step 5.3 - Advanced ML Training - ml_train_advanced.py - XGBoost + SHAP + Optuna + MLflow
+File: python-ml-service/ml_train_advanced.py - Comment On Every Line
+# ml_train_advanced.py - Advanced ML - XGBoost - Replaces Old Linear + Logistic
+import pandas as pd # pandas - read data
+import polars as pl # polars - ADVANCED - Faster than pandas - Show both
+import psycopg2 # psycopg2 - connect PostgreSQL
+import joblib # joblib - ADVANCED - Fast save/load - Replaces pickle
+import shap # shap - ADVANCED - Explain WHY
+import mlflow # mlflow - ADVANCED - Track model version
+import optuna # optuna - ADVANCED - Auto find best settings
+from sklearn.model_selection import train_test_split # split train + test
+from sklearn.pipeline import Pipeline # Pipeline - Preprocessing + Model in one
+from sklearn.impute import SimpleImputer # SimpleImputer - Auto fill missing
+from sklearn.preprocessing import StandardScaler # StandardScaler - scaling
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, mean_squared_error # metrics
+from xgboost import XGBClassifier, XGBRegressor # XGBClassifier - For YES/NO - XGBRegressor - For number - REPLACES Logistic + Linear
+from lightgbm import LGBMClassifier # LGBM - Faster for big data
+from catboost import CatBoostClassifier # CatBoost - Best for categorical
+# --- STEP 1 - LOAD FROM POSTGRESQL ---
+conn = psycopg2.connect(host="localhost", dbname="customer_db", user="postgres", password="postgres123") # connect
+df = pd.read_sql("SELECT age, monthly_spend, visits, tenure_months, high_value FROM customers ORDER BY id", conn) # read from PostgreSQL
+conn.close() # close
+print("=== STEP 1 - DATA FROM POSTGRESQL ===") # heading
+print(df.head()) # first 5 rows
+print(df.shape) # Expected: (20, 5)
+print("Polars example:") # polars
+df_pl = pl.from_pandas(df) # convert to polars
+print(df_pl.head(3)) # show 3 rows in polars
+# --- STEP 2 - EDA ---
+print("\n=== STEP 2 - EDA ===") # heading
+print(df.describe()) # average, min, max
+print(df["high_value"].value_counts()) # 10 High, 10 Normal
+print("Hidden Pattern: High Value = Spend > 2500, Visits > 7, Tenure > 15") # hidden pattern
+# --- STEP 3 - ADVANCED PREPROCESSING - PIPELINE ---
+print("\n=== STEP 3 - PIPELINE ===") # heading
+X = df[["age", "monthly_spend", "visits", "tenure_months"]] # X = inputs
+y_class = df["high_value"] # y = output 1 or 0
+preprocess = Pipeline([("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())]) # Pipeline: Imputer + Scaler - Auto fill missing + scale
+X_train, X_test, y_train, y_test = train_test_split(X, y_class, test_size=0.2, random_state=42) # split 80/20
+X_train_p = preprocess.fit_transform(X_train) # fit + transform train
+X_test_p = preprocess.transform(X_test) # transform test
+print("Preprocessing done with Pipeline") # done
+# --- STEP 4 - OPTUNA - AUTO TUNING ---
+print("\n=== STEP 4 - OPTUNA ===") # heading
+def objective(trial): # objective function Optuna will try
+    params = {"max_depth": trial.suggest_int("max_depth", 2, 5), "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.3), "n_estimators": trial.suggest_int("n_estimators", 50, 200)} # suggest different values
+    m = XGBClassifier(**params, eval_metric="logloss") # create XGBoost with those params
+    m.fit(X_train_p, y_train) # train
+    pred = m.predict(X_test_p) # predict
+    return accuracy_score(y_test, pred) # return accuracy - Optuna maximizes
+study = optuna.create_study(direction="maximize") # create study - maximize accuracy
+study.optimize(objective, n_trials=5) # try 5 times - For demo 5, for real 50
+print("Best XGBoost Params:", study.best_params) # print best params
+print("Best Accuracy:", study.best_value) # print best accuracy
+# --- STEP 5 - TRAIN XGBOOST - MAIN MODEL ---
+print("\n=== STEP 5 - XGBOOST ===") # heading
+xgb_model = XGBClassifier(**study.best_params, eval_metric="logloss") # create XGBoost with best params
+xgb_model.fit(X_train_p, y_train) # train
+y_pred = xgb_model.predict(X_test_p) # predict
+acc = accuracy_score(y_test, y_pred) # accuracy
+print("XGBoost Accuracy:", acc) # Expected: 1.0
+print("Classification Report:") # report
+print(classification_report(y_test, y_pred)) # print report
+print("Confusion Matrix:") # matrix
+print(confusion_matrix(y_test, y_pred)) # print matrix
+# --- STEP 6 - LightGBM + CatBoost - COMPARE ---
+print("\n=== STEP 6 - LightGBM + CatBoost ===") # heading
+lgb_model = LGBMClassifier(verbose=-1) # create LightGBM
+lgb_model.fit(X_train_p, y_train) # train
+print("LightGBM Accuracy:", accuracy_score(y_test, lgb_model.predict(X_test_p))) # print
+cat_model = CatBoostClassifier(verbose=False) # create CatBoost
+cat_model.fit(X_train_p, y_train) # train
+print("CatBoost Accuracy:", accuracy_score(y_test, cat_model.predict(X_test_p))) # print
+print("Note: For 20 rows all similar. For 20,000 rows XGBoost + LightGBM much faster + higher accuracy than Logistic.") # note
+# --- STEP 7 - XGBOOST REGRESSOR - Predict Spend ---
+print("\n=== STEP 7 - XGBOOST REGRESSOR ===") # heading
+X2 = df[["age", "visits", "tenure_months"]] # X2 without spend
+y2 = df["monthly_spend"] # y2 = spend
+X2_train, X2_test, y2_train, y2_test = train_test_split(X2, y2, test_size=0.2, random_state=42) # split
+xgb_reg = XGBRegressor(n_estimators=100, max_depth=3, learning_rate=0.1) # create Regressor
+xgb_reg.fit(X2_train, y2_train) # train
+y2_pred = xgb_reg.predict(X2_test) # predict spend
+print("XGBoost Regressor MSE:", mean_squared_error(y2_test, y2_pred)) # MSE - low = good
+print("Actual Spend:", list(y2_test)) # actual
+print("Predicted Spend:", list(y2_pred)) # predicted
+# --- STEP 8 - SHAP - WHY ---
+print("\n=== STEP 8 - SHAP ===") # heading
+explainer = shap.TreeExplainer(xgb_model) # TreeExplainer for XGBoost
+shap_values = explainer.shap_values(X_test_p) # shap values
+print("SHAP Values Shape:", shap_values.shape) # shape
+print("Feature Importance:") # heading
+importance = xgb_model.feature_importances_ # feature importance
+for col, imp in zip(["age", "monthly_spend", "visits", "tenure_months"], importance): # loop
+    print(f"{col}: {round(float(imp), 3)}") # print - Example: monthly_spend: 0.5 = Spend most important
+print("SHAP Reason: If spend is high, SHAP shows spend pushed prediction to High Value") # explanation
+# --- STEP 9 - SAVE WITH MLflow + Joblib ---
+print("\n=== STEP 9 - SAVE ===") # heading
+mlflow.set_experiment("customer-predictor-advanced") # set experiment
+with mlflow.start_run(): # start tracking
+    mlflow.log_param("model", "xgboost") # log model name
+    mlflow.log_param("best_params", str(study.best_params)) # log best params
+    mlflow.log_metric("accuracy", float(acc)) # log accuracy
+    mlflow.sklearn.log_model(xgb_model, "xgb_model") # log model in MLflow
+    print("Saved to MLflow - Run: mlflow ui") # print
+joblib.dump(xgb_model, "xgb_model.pkl") # joblib save XGBoost
+joblib.dump(preprocess, "preprocess.pkl") # save preprocess
+joblib.dump(xgb_reg, "xgb_reg.pkl") # save regressor
+joblib.dump(lgb_model, "lgb_model.pkl") # save LightGBM
+print("Saved: xgb_model.pkl, preprocess.pkl, xgb_reg.pkl, lgb_model.pkl") # print saved
+Run:
+  python3 ml_train_advanced.py
+Expected: XGBoost Accuracy: 1.0 / SHAP: monthly_spend most important / Saved: xgb_model.pkl etc.
+Check: ls -lh - Should show xgb_model.pkl etc.
+
+Step 5.4 - RAG Setup - ChromaDB + 10 Files - rag_setup.py
+File: python-ml-service/rag_setup.py
+# rag_setup.py - Build RAG Vector DB from 10 Customer Files - Run once
+# RAG = Retrieval Augmented Generation - Search files by meaning, not keyword
+import os # os - list files
+from chromadb import PersistentClient # PersistentClient - ChromaDB - Saves on disk
+from sentence_transformers import SentenceTransformer # SentenceTransformer - Text to vector
+embed_model = SentenceTransformer("all-MiniLM-L6-v2") # embedding model - Converts text to vector
+client = PersistentClient(path="./chroma_db") # ChromaDB in ./chroma_db folder - Persistent = stays after restart
+collection = client.get_or_create_collection(name="customer_docs") # collection = Table in ChromaDB
+files = sorted(os.listdir("rag_docs")) # list 10 files
+print("Found files:", files) # print 10 files
+for i, fname in enumerate(files): # loop files
+    fpath = os.path.join("rag_docs", fname) # join path
+    with open(fpath, "r") as f: # open file
+        text = f.read() # read text
+    vec = embed_model.encode(text).tolist() # encode text to vector
+    collection.add(documents=[text], embeddings=[vec], ids=[f"doc_{i}"]) # add to ChromaDB
+    print(f"Added: {fname} - ID: doc_{i}") # print added
+print("RAG Setup Done - 10 files in ChromaDB") # done
+Run:
+  rm -rf chroma_db
+  python3 rag_setup.py
+Expected: Found files: 10 files / Added: customer_01... doc_0 ... Added: customer_10... doc_9 / RAG Setup Done
+
+Step 5.5 - Python ML Service - app_ml.py - XGBoost + RAG + LangChain + LangGraph + MCP - Port 8000 - Called ONLY By Java
+File: python-ml-service/app_ml.py - Comment On Every Line - THIS IS PYTHON MICROSERVICE - NOT Main Backend - Main Backend Is Java
+# app_ml.py - Python ML Service - Port 8000 - Called ONLY by Java (8080), NOT by React directly - Microservices rule: React -> Java -> Python
+# Purpose:
+# XGBoost = Predict High Value / Spend
+# ChromaDB = RAG - Store 10 files as vectors
+# LangChain = Chain: Question -> Retrieve -> Answer - Connects LLM + ChromaDB + Tools
+# LangGraph = Graph: Retrieve -> Check -> Answer OR Re-Retrieve -> Save - Loop + Decision - LangChain is straight, LangGraph is graph with loop
+# MCP = Model Context Protocol - Standard for AI tools - Tools: get_prediction, search_docs, get_customer_history
+from fastapi import FastAPI # FastAPI - API
+from fastapi.middleware.cors import CORSMiddleware # CORS - Allow Java to call Python - Java on 8080, Python on 8000 - Different ports, need CORS
+from pydantic import BaseModel # Pydantic - Validation
+import pandas as pd # pandas - DataFrame
+import joblib # joblib - Load XGBoost fast
+import psycopg2 # psycopg2 - Connect PostgreSQL - For MCP tool get_customer_history
+from psycopg2.extras import RealDictCursor # RealDictCursor - Rows as dict
+from chromadb import PersistentClient # PersistentClient - Connect ChromaDB
+from sentence_transformers import SentenceTransformer # SentenceTransformer - Question to vector
+from langchain_core.prompts import ChatPromptTemplate # ChatPromptTemplate - LangChain - Prompt template
+from langgraph.graph import StateGraph, END # StateGraph - LangGraph - Build graph
+from typing import TypedDict, List # TypedDict - LangGraph state
+app = FastAPI() # app = FastAPI object - Python ML Service
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]) # CORS - Allow Java
+# --- LOAD ADVANCED MODELS ---
+xgb_model = joblib.load("xgb_model.pkl") # load XGBoost
+preprocess = joblib.load("preprocess.pkl") # load preprocess Pipeline
+xgb_reg = joblib.load("xgb_reg.pkl") # load XGBoost Regressor
+embed_model = SentenceTransformer("all-MiniLM-L6-v2") # load embedding model - Same as rag_setup.py
+chroma_client = PersistentClient(path="./chroma_db") # connect ChromaDB
+collection = chroma_client.get_collection(name="customer_docs") # get collection - 10 files
+# --- HELPER - GET POSTGRESQL ---
+def get_db(): # get_db function
+    return psycopg2.connect(host="localhost", dbname="customer_db", user="postgres", password="postgres123") # connect - Same password
+# --- MCP TOOLS - Model Context Protocol - Standard Tools ---
+def mcp_tool_get_customer_history(age: int): # MCP Tool 1 - Get history from PostgreSQL
+    conn = get_db() # connect
+    cur = conn.cursor(cursor_factory=RealDictCursor) # cursor dict
+    cur.execute("SELECT * FROM predictions WHERE age = %s ORDER BY id DESC LIMIT 5", (age,)) # SELECT last 5
+    rows = cur.fetchall() # get rows
+    cur.close() # close
+    conn.close() # close
+    return rows # return history
+def mcp_tool_search_docs(question: str): # MCP Tool 2 - Search RAG docs
+    q_vec = embed_model.encode(question).tolist() # encode question to vector
+    res = collection.query(query_embeddings=[q_vec], n_results=2) # query ChromaDB - Top 2 files
+    return res["documents"][0] # return 2 docs
+def mcp_tool_get_prediction(age: int, monthly_spend: int, visits: int, tenure_months: int): # MCP Tool 3 - Get XGBoost prediction
+    data = pd.DataFrame([[age, monthly_spend, visits, tenure_months]], columns=["age", "monthly_spend", "visits", "tenure_months"]) # DataFrame
+    data_p = preprocess.transform(data) # preprocess - Pipeline
+    pred = xgb_model.predict(data_p)[0] # XGBoost predict 0 or 1
+    return int(pred) # return 1 or 0
+# --- LANGCHAIN - PROMPT TEMPLATE ---
+rag_prompt = ChatPromptTemplate.from_template("You are a customer expert. Use these customer docs to answer. Docs: {docs}. Question: {question}. Answer in simple English, give recommendation + reason. If docs do not have answer, say I do not know from docs.") # LangChain prompt - {docs} and {question} will be filled
+# --- LANGGRAPH - AGENT FLOW - Graph With Loop ---
+class GraphState(TypedDict): # GraphState - Data passed between nodes
+    question: str # question
+    docs: List[str] # docs
+    answer: str # answer
+    confidence: float # confidence 0 to 1
+def node_retrieve(state: GraphState): # Node 1 - Retrieve - Get docs via MCP tool
+    docs = mcp_tool_search_docs(state["question"]) # call MCP tool search_docs
+    return {"docs": docs} # return docs
+def node_check(state: GraphState): # Node 2 - Check - Is docs enough?
+    if len(state["docs"]) > 0: # if docs found
+        return {"confidence": 0.9} # confidence high
+    else: # else no docs
+        return {"confidence": 0.1} # confidence low
+def node_answer(state: GraphState): # Node 3 - Answer - Build answer from docs using LangChain prompt
+    prompt_text = rag_prompt.format(docs="\n".join(state["docs"]), question=state["question"]) # format = fill {docs} and {question} - LangChain usage
+    answer = f"Based on customer docs (LangChain + LangGraph):\n" + "\n---\n".join(state["docs"]) + f"\n\nQuestion was: {state['question']}\nRecommendation: Use above docs to offer plan. Confidence: {state['confidence']}" # build answer from docs - For demo without LLM key - If you have Ollama / OpenAI, replace with llm.invoke(prompt_text)
+    return {"answer": answer} # return answer
+def node_save(state: GraphState): # Node 4 - Save - Save RAG Q&A to PostgreSQL rag_logs
+    conn = get_db() # connect
+    cur = conn.cursor() # cursor
+    cur.execute("INSERT INTO rag_logs (question, answer, sources) VALUES (%s, %s, %s)", (state["question"], state["answer"], ", ".join(state["docs"])[:500])) # INSERT - Save
+    conn.commit() # commit
+    cur.close() # close
+    conn.close() # close
+    return {} # return empty
+graph = StateGraph(GraphState) # StateGraph - Graph with state
+graph.add_node("retrieve", node_retrieve) # add node retrieve
+graph.add_node("check", node_check) # add node check
+graph.add_node("answer", node_answer) # add node answer
+graph.add_node("save", node_save) # add node save
+graph.set_entry_point("retrieve") # start at retrieve
+graph.add_edge("retrieve", "check") # retrieve -> check
+graph.add_conditional_edges("check", lambda s: "answer" if s["confidence"] > 0.5 else "retrieve", {"answer": "answer", "retrieve": "retrieve"}) # conditional - If confidence > 0.5 go to answer, else loop back to retrieve - LangGraph power - Loop
+graph.add_edge("answer", "save") # answer -> save
+graph.add_edge("save", END) # save -> END
+rag_graph = graph.compile() # compile graph
+# --- API 1 - HOME - Python ML Service ---
+@app.get("/") # GET /
+def home(): # function
+    return {"message": "Python ML Service running - XGBoost + RAG + LangChain + LangGraph + MCP - Port 8000 - Called by Java only"} # return
+# --- API 2 - ML PREDICT - Called ONLY by Java ---
+@app.get("/ml-predict") # GET /ml-predict?age=35&monthly_spend=2500&visits=8&tenure_months=18 - Java will call this, NOT React
+def ml_predict(age: int, monthly_spend: int, visits: int, tenure_months: int): # inputs
+    pred = mcp_tool_get_prediction(age, monthly_spend, visits, tenure_months) # call MCP tool - XGBoost
+    data2 = pd.DataFrame([[age, visits, tenure_months]], columns=["age", "visits", "tenure_months"]) # DataFrame for Regressor
+    predicted_spend = xgb_reg.predict(data2)[0] # XGBoost Regressor predict spend
+    importance = xgb_model.feature_importances_ # feature importance - SHAP
+    top_idx = int(importance.argmax()) # index of max importance
+    top_col = ["age", "monthly_spend", "visits", "tenure_months"][top_idx] # top column name
+    if pred == 1: # if High Value
+        label = "High Value Customer" # label
+        reason = f"High spend + High visits + Long tenure = Hidden pattern. SHAP: Top factor is {top_col} - XGBoost says {top_col} pushed prediction to High Value." # reason with SHAP
+    else: # else Normal
+        label = "Normal Customer" # label
+        reason = f"Low spend + Low visits + Short tenure = Normal pattern. SHAP: Top factor is {top_col}." # reason
+    return {"high_value": int(pred), "label": label, "predicted_spend": round(float(predicted_spend), 2), "reason": reason, "model_used": "xgboost", "top_factor": top_col} # return - Java will save this to PostgreSQL and return to React
+# --- API 3 - ML RAG ASK - Called ONLY by Java ---
+@app.get("/ml-rag-ask") # GET /ml-rag-ask?question=... - Java will call this
+def ml_rag_ask(question: str): # question from Java (originally from React -> Java -> Python)
+    result = rag_graph.invoke({"question": question, "docs": [], "answer": "", "confidence": 0.0}) # invoke LangGraph - Retrieve -> Check -> Answer -> Save
+    return {"question": question, "answer": result["answer"], "sources": result["docs"], "confidence": result["confidence"], "via": "LangGraph + LangChain + ChromaDB + MCP"} # return - Java will return this to React
+# --- API 4 - ML MCP TOOLS - Called by Java / React via Java ---
+@app.get("/ml-mcp-tools") # GET /ml-mcp-tools
+def ml_mcp_tools(): # function
+    return {"mcp_tools": [{"name": "get_customer_history", "purpose": "Get last 5 predictions for age from PostgreSQL"}, {"name": "search_docs", "purpose": "Search 10 customer files in ChromaDB by meaning"}, {"name": "get_prediction", "purpose": "Get XGBoost prediction 1 or 0"}]} # return MCP tools list
+Run Python ML Service:
+  uvicorn app_ml:app --reload --host 0.0.0.0 --port 8000
+  # app_ml:app = file app_ml.py, object app - Port 8000 - Python ML Service
+  # Expected: Uvicorn running on http://0.0.0.0:8000
+Test Python Directly (For Debugging Only - React will NOT call this directly in production, Java will):
+  curl "http://localhost:8000/ml-predict?age=35&monthly_spend=2500&visits=8&tenure_months=18"
+  Expected: {"high_value":1,"label":"High Value Customer","predicted_spend":...,"model_used":"xgboost","top_factor":"monthly_spend"}
+  curl "http://localhost:8000/ml-rag-ask?question=What%20to%20offer%20to%20young%20Pune%20customer%20with%20low%20spend?"
+  Expected: Answer from File 1 - Rahul, Pune, starter discount
+  curl "http://localhost:8000/ml-mcp-tools"
+  Expected: List of 3 MCP tools
+
+========================================================================================
+PART 6 - JAVA BACKEND - MAIN BACKEND - Spring Boot - Port 8080 - Called By React
+========================================================================================
+Step 6.1 - Create Java Project Structure
+  cd customer-microservices/java-backend
+  # We will create files manually - No need for Spring Initializr download - Manual is clear for learning
+  mkdir -p src/main/java/com/customer
+  mkdir -p src/main/resources
+  ls -R
+  Expected: src/main/java/com/customer, src/main/resources
+
+Step 6.2 - Create pom.xml - Like package.json for Java - List Java Libraries - Comment On Every Line
+File: java-backend/pom.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- pom.xml - Maven - List of Java libraries - Like package.json in React, requirements in Python -->
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.customer</groupId> <!-- groupId = Company / Project group - com.customer -->
+  <artifactId>customer-backend</artifactId> <!-- artifactId = Project name - customer-backend -->
+  <version>0.0.1-SNAPSHOT</version> <!-- version -->
+  <name>customer-backend</name> <!-- name -->
+  <properties>
+    <java.version>21</java.version> <!-- java.version = Java 21 - Same as you installed -->
+    <spring-boot.version>3.2.0</spring-boot.version> <!-- spring-boot.version = Spring Boot 3.2.0 - Latest stable for Java 21 -->
+  </properties>
+  <parent>
+    <groupId>org.springframework.boot</groupId> <!-- parent = Spring Boot parent - Gives default configs -->
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.2.0</version>
+  </parent>
+  <dependencies>
+    <!-- spring-boot-starter-web - To make REST API - Like FastAPI in Python - For @RestController, @GetMapping -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- spring-boot-starter-data-jpa - To connect Java to PostgreSQL - Like psycopg2 in Python - For @Entity, JpaRepository -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <!-- postgresql - PostgreSQL driver - Java driver to talk to PostgreSQL - Like psycopg2 driver -->
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- spring-boot-starter-validation - For @Valid, @NotNull - Like Pydantic in Python - Check input -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <!-- jackson-databind - To convert Java object to JSON - Like json in Python - For React to understand -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <!-- spring-boot-maven-plugin - To run: mvn spring-boot:run - Like uvicorn in Python -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+Step 6.3 - Create application.properties - DB Config + Ports - Comment On Every Line
+File: java-backend/src/main/resources/application.properties
+# application.properties - Config for Java Backend - Like config file
+server.port=8080
+# server.port = Java will run on 8080 - React on 3000, Python ML on 8000, PostgreSQL on 5432 - No clash
+spring.datasource.url=jdbc:postgresql://localhost:5432/customer_db
+# datasource.url = PostgreSQL address - jdbc:postgresql://localhost:5432/customer_db - Same DB as Python - jdbc = Java Database Connectivity
+spring.datasource.username=postgres
+# username = postgres - Same as Python
+spring.datasource.password=postgres123
+# password = postgres123 - Same as Python - Must match - If you changed password in Step 1.2, change here + Python files
+spring.jpa.hibernate.ddl-auto=update
+# ddl-auto=update = Hibernate will auto update tables if Entity changes - For learning, update is safe - For production, use validate
+spring.jpa.show-sql=true
+# show-sql=true = Show SQL queries in terminal - Good for learning - You will see SELECT, INSERT in Java terminal
+spring.jpa.properties.hibernate.format_sql=true
+# format_sql=true = Format SQL nicely
+python.ml.url=http://localhost:8000
+# python.ml.url = Python ML Service URL - Java will call Python here - http://localhost:8000 - Python on 8000 - Very Important for Microservices
+
+Step 6.4 - Create CustomerApp.java - Main File - Starts Java Server - Like app.py - Comment On Every Line
+File: java-backend/src/main/java/com/customer/CustomerApp.java
+package com.customer; // package = Folder - com.customer - Must match folder src/main/java/com/customer
+import org.springframework.boot.SpringApplication; // SpringApplication - To run Spring Boot app
+import org.springframework.boot.autoconfigure.SpringBootApplication; // SpringBootApplication - Annotation to mark main class
+import org.springframework.context.annotation.Bean; // Bean - To create object - For RestTemplate
+import org.springframework.web.client.RestTemplate; // RestTemplate - To call Python ML Service from Java - Like axios in React, requests in Python - Java calls Python via RestTemplate
+@SpringBootApplication // @SpringBootApplication = This is main Spring Boot app - It will scan all files in com.customer
+public class CustomerApp { // CustomerApp = Main class - Name must match file name CustomerApp.java
+    public static void main(String[] args) { // main = Entry - Java starts from here - Like if __name__ in Python
+        SpringApplication.run(CustomerApp.class, args); // run = Start Spring Boot server on port 8080
+    }
+    @Bean // @Bean = Create RestTemplate object - Spring will manage it - So Controller can use it to call Python
+    public RestTemplate restTemplate() { // restTemplate function - Returns RestTemplate
+        return new RestTemplate(); // new RestTemplate = Create object to call Python ML Service - http://localhost:8000
+    }
+}
+
+Step 6.5 - Create CustomerController.java - APIs - Main Backend APIs - React Calls These - Comment On Every Line
+File: java-backend/src/main/java/com/customer/CustomerController.java
+package com.customer; // package com.customer
+import org.springframework.beans.factory.annotation.Autowired; // Autowired - To inject object - Like import in Python - Spring will give us object automatically
+import org.springframework.beans.factory.annotation.Value; // Value - To read from application.properties - Example: python.ml.url
+import org.springframework.jdbc.core.JdbcTemplate; // JdbcTemplate - To run SQL queries to PostgreSQL - Like psycopg2 cursor in Python - Simple, no JPA Entity needed for demo
+import org.springframework.web.bind.annotation.*; // * = All annotations - RestController, GetMapping, PostMapping, RequestParam, CrossOrigin
+import org.springframework.web.client.RestTemplate; // RestTemplate - To call Python ML Service
+import java.util.*; // java.util.* = List, Map, HashMap - To return JSON
+@RestController // @RestController = This is API controller - Like FastAPI app in Python - All functions here are APIs
+@CrossOrigin(origins = "*") // @CrossOrigin = CORS - Allow React on 3000 to call Java on 8080 - Like CORSMiddleware in Python - Very Important, without this React gets CORS error
+@RequestMapping("/api") // @RequestMapping("/api") = All APIs start with /api - Example: /api/customers, /api/predict - React will call http://localhost:8080/api/predict
+public class CustomerController { // CustomerController = Controller class
+    @Autowired // @Autowired = Spring will give us JdbcTemplate object - No need to create manually
+    private JdbcTemplate jdbcTemplate; // jdbcTemplate = Tool to run SQL to PostgreSQL - Like psycopg2 connection in Python
+    @Autowired // @Autowired = Spring will give us RestTemplate object - From CustomerApp.java @Bean
+    private RestTemplate restTemplate; // restTemplate = Tool to call Python ML Service - Like axios in React
+    @Value("${python.ml.url}") // @Value = Read python.ml.url from application.properties - http://localhost:8000
+    private String pythonMlUrl; // pythonMlUrl = http://localhost:8000 - Python ML Service URL
+    // --- API 1 - HOME - Check Java Is Running ---
+    @GetMapping("/") // @GetMapping("/") = GET /api/ - Home - Like @app.get("/") in Python
+    public Map<String, String> home() { // home function - Returns Map = JSON
+        Map<String, String> map = new HashMap<>(); // HashMap = Dict in Python - To return JSON
+        map.put("message", "Java Backend running - Spring Boot - Port 8080 - Calls Python ML on 8000"); // put message
+        return map; // return JSON - React will show this
+    }
+    // --- API 2 - PREDICT - Main API - React Calls Java, Java Calls Python, Java Saves To PostgreSQL ---
+    @PostMapping("/predict") // @PostMapping = POST /api/predict - POST because we save data - In Python we used GET for simplicity, in Java we use POST - Best practice for Microservices - React will use POST
+    public Map<String, Object> predict(@RequestParam int age, @RequestParam int monthly_spend, @RequestParam int visits, @RequestParam("tenure_months") int tenureMonths) { // @RequestParam = Input from URL - Example: ?age=35&monthly_spend=2500&visits=8&tenure_months=18 - tenure_months in URL, tenureMonths in Java - Java uses camelCase, URL uses snake_case - @RequestParam("tenure_months") maps it
+        // Step 1 - Call Python ML Service - Microservices: Java -> Python - RestTemplate.getForObject = Call Python API - Like axios.get in React
+        String pythonUrl = pythonMlUrl + "/ml-predict?age=" + age + "&monthly_spend=" + monthly_spend + "&visits=" + visits + "&tenure_months=" + tenureMonths; // Build Python URL - http://localhost:8000/ml-predict?age=35...
+        Map<String, Object> mlResult = restTemplate.getForObject(pythonUrl, Map.class); // getForObject = Call Python, get JSON as Map - mlResult contains high_value, label, predicted_spend, reason, model_used, top_factor from Python XGBoost
+        // Step 2 - Save Prediction To PostgreSQL - Java saves, not Python - Main Backend responsibility - Java is owner of DB
+        String label = (String) mlResult.get("label"); // Get label from Python result - High Value Customer or Normal Customer
+        Double predictedSpend = ((Number) mlResult.get("predicted_spend")).doubleValue(); // Get predicted_spend - Convert Number to Double
+        String modelUsed = (String) mlResult.get("model_used"); // Get model_used - xgboost
+        String shapReason = (String) mlResult.get("reason"); // Get reason - SHAP reason
+        // INSERT INTO predictions - Same table as Python - Java uses JdbcTemplate.update = INSERT - Like cur.execute in Python
+        jdbcTemplate.update("INSERT INTO predictions (age, monthly_spend, visits, tenure_months, predicted_label, predicted_spend, model_used, shap_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", age, monthly_spend, visits, tenureMonths, label, predictedSpend, modelUsed, shapReason); // ? = placeholder - Values in order - Like %s in Python
+        // Step 3 - Add saved_to_postgres = true - For React to show Saved
+        mlResult.put("saved_to_postgres", true); // put = Add key - React will show Saved To PostgreSQL: Yes
+        mlResult.put("via", "React -> Java (8080) -> Python ML (8000) -> PostgreSQL"); // put via - To show Microservices flow to participants
+        return mlResult; // Return to React - React will show Result + Graph
+    }
+    // --- API 3 - ALL CUSTOMERS - From PostgreSQL - Java Reads DB Directly, No Need Python ---
+    @GetMapping("/customers") // GET /api/customers - React calls Java, Java reads PostgreSQL directly - No need to call Python for customers - Because customers are in DB, not ML
+    public List<Map<String, Object>> getCustomers() { // Returns List of Maps = List of JSON - React table will show
+        // queryForList = Run SELECT, get all rows as List - Like cur.fetchall in Python
+        return jdbcTemplate.queryForList("SELECT age, monthly_spend, visits, tenure_months, high_value FROM customers ORDER BY id"); // SELECT - Get 20 customers - ORDER BY id = In order 1 to 20
+    }
+    // --- API 4 - HISTORY - From PostgreSQL - Java Reads DB Directly ---
+    @GetMapping("/history") // GET /api/history - React calls Java
+    public List<Map<String, Object>> getHistory() { // Returns List
+        return jdbcTemplate.queryForList("SELECT age, monthly_spend, visits, tenure_months, predicted_label, predicted_spend, model_used, shap_reason, created_at FROM predictions ORDER BY id DESC LIMIT 20"); // SELECT last 20 predictions - ORDER BY id DESC = Newest first
+    }
+    // --- API 5 - RAG ASK - React Calls Java, Java Calls Python RAG, Java Returns To React ---
+    @PostMapping("/rag-ask") // POST /api/rag-ask?question=... - POST because we save RAG log in Python - Java calls Python, Python saves to rag_logs
+    public Map<String, Object> ragAsk(@RequestParam String question) { // @RequestParam String question - Question from React - Example: What to offer to young Pune customer?
+        // Call Python RAG - Java -> Python - RestTemplate - Encode question - Spaces, ? etc. need encoding - RestTemplate will handle if we use UriComponentsBuilder - For simplicity, replace space with %20 - In real code, use UriComponentsBuilder
+        String encodedQuestion = question.replace(" ", "%20").replace("?", "%3F"); // replace space with %20, ? with %3F - Simple encoding for demo - For full encoding, use URLEncoder.encode in real code
+        String pythonUrl = pythonMlUrl + "/ml-rag-ask?question=" + encodedQuestion; // Build Python URL - http://localhost:8000/ml-rag-ask?question=...
+        Map<String, Object> ragResult = restTemplate.getForObject(pythonUrl, Map.class); // Call Python RAG - Python runs LangGraph: Retrieve -> Check -> Answer -> Save to rag_logs
+        ragResult.put("via", "React -> Java (8080) -> Python RAG (8000) -> ChromaDB + LangGraph"); // Add via - To show flow
+        return ragResult; // Return to React - React will show RAG Answer
+    }
+    // --- API 6 - MCP TOOLS - React Calls Java, Java Calls Python MCP Tools ---
+    @GetMapping("/mcp-tools") // GET /api/mcp-tools - React calls Java
+    public Map<String, Object> mcpTools() { // Returns Map
+        String pythonUrl = pythonMlUrl + "/ml-mcp-tools"; // Python URL for MCP tools
+        Map<String, Object> mcpResult = restTemplate.getForObject(pythonUrl, Map.class); // Call Python - Get MCP tools list
+        return mcpResult; // Return to React - React will show MCP Tools list
+    }
+}
+
+Step 6.6 - Run Java Backend
+  cd customer-microservices/java-backend
+  mvn spring-boot:run
+  # mvn spring-boot:run = Run Java Spring Boot - Like uvicorn in Python, npm start in React
+  # This takes 20-30 seconds first time - Maven downloads libraries
+  # Expected:
+  # Started CustomerApp in 5 seconds
+  # Tomcat started on port 8080 - Tomcat = Java server - Like Uvicorn for Python
+  # Keep this terminal open - Java is running
+Test Java Directly (For Debugging - React will call Java in production):
+  Open new terminal:
+  curl "http://localhost:8080/api/"
+  Expected: {"message":"Java Backend running - Spring Boot - Port 8080 - Calls Python ML on 8000"}
+  curl "http://localhost:8080/api/customers"
+  Expected: 20 customers JSON - From PostgreSQL via Java
+  curl -X POST "http://localhost:8080/api/predict?age=35&monthly_spend=2500&visits=8&tenure_months=18"
+  Expected: {"high_value":1,"label":"High Value Customer","predicted_spend":...,"model_used":"xgboost","top_factor":"monthly_spend","saved_to_postgres":true,"via":"React -> Java (8080) -> Python ML (8000) -> PostgreSQL"}
+  # Note: POST, not GET - Use -X POST in curl - In React we will use axios.post
+  curl -X POST "http://localhost:8080/api/rag-ask?question=What%20to%20offer%20to%20young%20Pune%20customer%20with%20low%20spend?"
+  Expected: Answer from File 1 - Rahul, Pune, starter discount
+Error: Port 8080 already in use - Solution: lsof -i :8080, kill -9 <PID>, run again
+Error: Could not connect to PostgreSQL - Solution: Check application.properties password postgres123, check PostgreSQL running: sudo service postgresql start
+Error: Could not connect to Python ML - Solution: Python ML Service must be running on 8000 - Start Python first: uvicorn app_ml:app --reload --port 8000 - Then start Java - Order: PostgreSQL -> Python ML -> Java -> React
+Error: Maven download slow - Solution: Wait, first time Maven downloads many jars, 2-3 minutes, normal
+
+========================================================================================
+PART 7 - FRONTEND - React JS + CSS - Port 3000 - Calls ONLY Java (8080), NOT Python
+========================================================================================
+Step 7.1 - Create React App
+  cd customer-microservices
+  npx create-react-app react-frontend --template cra-template
+  # If react-frontend folder already exists from Step 0.8, delete it first: rm -rf react-frontend, then create again
+  # npx create-react-app = Make React project - Takes 2-3 minutes
+  cd react-frontend
+  ls
+  Expected: package.json, src/, public/
+  npm install axios
+  # npm install axios = Install axios to call Java - Like RestTemplate in Java - React calls Java via axios
+
+Step 7.2 - Check package.json - Default File - Keep It
+File: react-frontend/package.json
+{
+  "name": "react-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-scripts": "5.0.1",
+    "axios": "^1.6.0"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build"
+  }
+}
+
+Step 7.3 - Check src/index.js - Default File - Keep It
+File: react-frontend/src/index.js
+// index.js - Entry file - React starts from here
+import React from 'react'; // import React
+import ReactDOM from 'react-dom/client'; // import ReactDOM - To show on browser
+import App from './App'; // import App from App.js
+import './index.css'; // import CSS - Global CSS - For body, background
+import './App.css'; // import App.css - Component CSS - For App - We will create App.css in Step 7.5 - CSS part
+const root = ReactDOM.createRoot(document.getElementById('root')); // find div id=root in public/index.html
+root.render( // render = show
+  <React.StrictMode> // StrictMode = Check errors
+    <App /> // App = Show App component
+  </React.StrictMode>
+);
+
+Step 7.4 - Create src/App.js - Main File - Full Code - React Logic - Calls Java Only - Comment On Every Line
+File: react-frontend/src/App.js - Replace full old App.js
+// App.js - React Frontend - Way 2 Microservices - Calls ONLY Java (8080), NOT Python (8000) - Microservices Rule: React -> Java -> Python
+// React = Brain + Behaviour - What to show, what happens on click - CSS = Makeup - How it looks - See App.css for CSS part
+import React, { useState, useEffect } from 'react'; // useState = Store input + result, useEffect = Load customers when page opens
+import axios from 'axios'; // axios = To call Java Backend - Like RestTemplate in Java - React calls Java via axios
+import './App.css'; // import App.css - CSS for this App - React + CSS together - React for logic, CSS for look
+function App() { // App = Main component
+  const [age, setAge] = useState(35); // age, default 35 - useState = React remembers value
+  const [spend, setSpend] = useState(2500); // spend, default 2500
+  const [visits, setVisits] = useState(8); // visits, default 8
+  const [tenure, setTenure] = useState(18); // tenure, default 18
+  const [result, setResult] = useState(null); // result = Java answer - Java got it from Python XGBoost - React does not know Python, only Java
+  const [customers, setCustomers] = useState([]); // customers = 20 customers from Java -> PostgreSQL
+  const [history, setHistory] = useState([]); // history = Prediction history from Java -> PostgreSQL
+  const [ragQ, setRagQ] = useState("What to offer to young Pune customer with low spend?"); // ragQ = RAG question - Default example - Try 10 different point of view: VIP Delhi, Bangalore premium, Budget Shirdi, New Kolhapur
+  const [ragAns, setRagAns] = useState(null); // ragAns = RAG answer from Java -> Python RAG -> ChromaDB
+  const [mcpTools, setMcpTools] = useState([]); // mcpTools = MCP tools list from Java -> Python
+  useEffect(() => { // useEffect = Run once when page opens - Load customers + history + MCP tools from Java
+    axios.get('http://localhost:8080/api/customers').then(res => setCustomers(res.data)).catch(err => console.log(err)); // Call Java GET /api/customers - Java reads PostgreSQL directly - NOT Python
+    axios.get('http://localhost:8080/api/history').then(res => setHistory(res.data)).catch(err => console.log(err)); // Call Java GET /api/history
+    axios.get('http://localhost:8080/api/mcp-tools').then(res => setMcpTools(res.data.mcp_tools)).catch(err => console.log(err)); // Call Java GET /api/mcp-tools - Java calls Python for MCP tools
+  }, []); // [] = Run only once
+  const handlePredict = async () => { // handlePredict = When Predict button clicked - React -> Java -> Python
+    try { // try
+      const res = await axios.post(`http://localhost:8080/api/predict?age=${age}&monthly_spend=${spend}&visits=${visits}&tenure_months=${tenure}`); // axios.post = POST to Java /api/predict - POST because Java saves to DB - Java will call Python /ml-predict internally, save to PostgreSQL, return to React
+      setResult(res.data); // Save Java answer - Contains XGBoost prediction + SHAP + via
+      const h = await axios.get('http://localhost:8080/api/history'); // Reload history after new prediction
+      setHistory(h.data); // Update history table
+    } catch (err) { alert('Java Backend not running! Start Java first: mvn spring-boot:run - And Python ML must be running on 8000'); } // catch - If Java not running
+  };
+  const handleRag = async () => { // handleRag = When Ask RAG button clicked - React -> Java -> Python RAG
+    try { // try
+      const res = await axios.post(`http://localhost:8080/api/rag-ask?question=${encodeURIComponent(ragQ)}`); // axios.post to Java /api/rag-ask - encodeURIComponent = Encode spaces, ? etc. - Very Important for RAG question
+      setRagAns(res.data); // Save RAG answer
+    } catch (err) { alert('Java Backend not running! Start Java + Python ML first'); } // catch
+  };
+  return ( // return = What to show - JSX - HTML + JS mixed - className = CSS class from App.css - React uses className, not class - Because class is reserved in JS
+    <div className="main-container"> {/* main-container = CSS class in App.css - Padding, font, background - React logic + CSS look together */}
+      <h1 className="main-title">Customer Value Predictor - Way 2 - Java + Python Microservices</h1> {/* main-title = CSS - Big, blue, centre */}
+      <p className="subtitle">Frontend: React + CSS | Backend: Java Spring Boot (8080) | ML: Python XGBoost + RAG (8000) | DB: PostgreSQL</p> {/* subtitle = CSS - Grey, small */}
+      <p className="flow-box">Flow: React (3000) -&gt; Java (8080) -&gt; Python ML (8000) -&gt; PostgreSQL (5432) - React calls ONLY Java, Java calls Python</p> {/* flow-box = CSS - Light blue box - Shows Microservices flow */}
+      <div className="form-card"> {/* form-card = CSS - Light grey box, padding, round corner - CSS makes it beautiful, React makes it work */}
+        <label>Age: </label>
+        <input type="number" value={age} onChange={e => setAge(e.target.value)} className="input-box" /> {/* input-box = CSS - Padding, border - onChange = React - When user types, setAge - React remembers */}
+        <br /><br />
+        <label>Monthly Spend: </label>
+        <input type="number" value={spend} onChange={e => setSpend(e.target.value)} className="input-box" />
+        <br /><br />
+        <label>Visits: </label>
+        <input type="number" value={visits} onChange={e => setVisits(e.target.value)} className="input-box" />
+        <br /><br />
+        <label>Tenure Months: </label>
+        <input type="number" value={tenure} onChange={e => setTenure(e.target.value)} className="input-box" />
+        <br /><br />
+        <button onClick={handlePredict} className="predict-btn">Predict With XGBoost - Via Java + Python</button> {/* predict-btn = CSS - Dark blue, white text - onClick = React - Calls handlePredict - React + CSS together in one line */}
+      </div>
+      {result && ( // if result exists, show result box - React logic - && = If true, show
+        <div className={result.high_value === 1 ? "result-box-green" : "result-box-orange"}> {/* result-box-green / orange = CSS - Green if High Value, Orange if Normal - React decides which CSS class to use - This is React + CSS together */}
+          <h2>Result: {result.label} - Model: {result.model_used}</h2>
+          <p><b>High Value:</b> {result.high_value}</p>
+          <p><b>Predicted Spend:</b> {result.predicted_spend}</p>
+          <p><b>Top Factor (SHAP):</b> {result.top_factor}</p>
+          <p><b>Reason:</b> {result.reason}</p>
+          <p><b>Saved To PostgreSQL:</b> {result.saved_to_postgres ? 'Yes - Saved via Java' : 'No'}</p>
+          <p><b>Via:</b> {result.via}</p>
+          <p><b>Graph - Spend Level:</b></p>
+          <div className="graph-outer"> {/* graph-outer = CSS - Grey bar, 300px, height 20px */}
+            <div className="graph-inner" style={{ width: `${Math.min(result.predicted_spend / 50, 300)}px` }}></div> {/* graph-inner = CSS - Blue bar - style width = React calculates width from predicted_spend - React + CSS together for graph */}
+          </div>
+          <p>Spend Bar - Longer bar = Higher spend = Higher value</p>
+        </div>
+      )}
+      <h2>RAG Ask - Ask From 10 Customer Files - Via Java -&gt; Python RAG</h2>
+      <p>Try 10 point of view: 1) What to offer to young Pune customer with low spend? 2) What to offer to VIP Delhi customer? 3) What to offer to Bangalore premium customer? 4) What to offer to budget Shirdi customer? 5) What to offer to new Kolhapur customer?</p>
+      <input type="text" value={ragQ} onChange={e => setRagQ(e.target.value)} className="rag-input" /> {/* rag-input = CSS - Wide input 500px */}
+      <button onClick={handleRag} className="rag-btn">Ask RAG</button> {/* rag-btn = CSS - Green button */}
+      {ragAns && (
+        <div className="rag-answer-box"> {/* rag-answer-box = CSS - Light yellow box */}
+          <h3>RAG Answer - Via: {ragAns.via}</h3>
+          <p><b>Question:</b> {ragAns.question}</p>
+          <p><b>Confidence:</b> {ragAns.confidence}</p>
+          <p style={{ whiteSpace: 'pre-wrap' }}><b>Answer:</b> {ragAns.answer}</p>
+        </div>
+      )}
+      <h2>MCP Tools - Model Context Protocol - Standard Tools AI Can Call</h2>
+      <ul>{mcpTools.map((t, i) => (<li key={i}><b>{t.name}</b> - {t.purpose}</li>))}</ul>
+      <p>LangChain = Chain: Question - Retrieve - Answer - Straight line. LangGraph = Graph: Retrieve - Check - Answer OR Re-Retrieve - Loop + Decision. MCP = Standard: All tools follow same standard, AI can call any tool.</p>
+      <p><b>React vs CSS:</b> React = Brain - What to show, what happens on click, call Java. CSS = Makeup - How it looks - Colour, size, shape. See App.css for CSS part.</p>
+      <h2>All 20 Customers - From PostgreSQL - Via Java</h2>
+      <table className="data-table"><thead><tr><th>Age</th><th>Spend</th><th>Visits</th><th>Tenure</th><th>High Value</th></tr></thead><tbody>{customers.map((c, i) => (<tr key={i}><td>{c.age}</td><td>{c.monthly_spend}</td><td>{c.visits}</td><td>{c.tenure_months}</td><td>{c.high_value}</td></tr>))}</tbody></table>
+      <h2>Prediction History - From PostgreSQL - Via Java - With XGBoost + SHAP</h2>
+      <table className="data-table"><thead><tr><th>Age</th><th>Spend</th><th>Visits</th><th>Tenure</th><th>Label</th><th>Predicted Spend</th><th>Model</th><th>SHAP Reason</th><th>Time</th></tr></thead><tbody>{history.map((h, i) => (<tr key={i}><td>{h.age}</td><td>{h.monthly_spend}</td><td>{h.visits}</td><td>{h.tenure_months}</td><td>{h.predicted_label}</td><td>{h.predicted_spend}</td><td>{h.model_used}</td><td>{h.shap_reason}</td><td>{h.created_at}</td></tr>))}</tbody></table>
+    </div>
+  );
+}
+export default App; // export App - So index.js can import App
+
+Step 7.5 - Create src/App.css - CSS File - Full CSS - Makeup For React - Comment On Every Line
+File: react-frontend/src/App.css - NEW - This is CSS part - React is Brain, CSS is Makeup
+/* App.css - CSS - Cascading Style Sheets - How App Looks - Colour, Size, Shape, Position */
+/* React decides WHAT to show, CSS decides HOW it looks - If you remove CSS, App still works but looks ugly white - If you remove React, App looks beautiful but does nothing on click */
+.main-container { /* .main-container = Class for main div in App.js - className="main-container" */
+  padding: 20px; /* padding = Space inside box - 20px all sides */
+  font-family: Arial, sans-serif; /* font-family = Font - Arial */
+  background: #ffffff; /* background = White */
+  max-width: 1000px; /* max-width = Max width 1000px - So on big screen, content stays centre, not too wide */
+  margin: 0 auto; /* margin 0 auto = Centre the box - Top 0, Left/Right auto = Centre */
+}
+.main-title { /* .main-title = Class for h1 */
+  color: #1F4E78; /* color = Dark blue - Heading colour */
+  text-align: center; /* text-align centre = Heading in centre */
+  font-size: 28px; /* font-size = 28px - Big heading */
+}
+.subtitle { /* .subtitle = Class for subtitle p */
+  color: #595959; /* color = Grey */
+  text-align: center; /* centre */
+  font-size: 14px; /* font-size 14px - Small */
+}
+.flow-box { /* .flow-box = Class for flow p - Shows Microservices flow */
+  background: #DDEBF7; /* background = Light blue */
+  padding: 12px; /* padding 12px */
+  border-radius: 8px; /* border-radius = Round corner 8px */
+  text-align: center; /* centre */
+  font-weight: bold; /* font-weight bold = Bold text */
+}
+.form-card { /* .form-card = Class for form div - Light grey box */
+  background: #eef2f7; /* background = Light grey */
+  padding: 15px; /* padding 15px */
+  border-radius: 10px; /* border-radius 10px - Round corner */
+  margin-top: 15px; /* margin-top = Space above */
+}
+.input-box { /* .input-box = Class for input boxes - Age, Spend, Visits, Tenure */
+  padding: 8px; /* padding 8px - Space inside input */
+  border: 1px solid #BFBFBF; /* border = 1px grey border */
+  border-radius: 5px; /* border-radius 5px - Slight round */
+  margin-left: 8px; /* margin-left = Space left of input */
+  width: 120px; /* width 120px - Input width */
+}
+.predict-btn { /* .predict-btn = Class for Predict button - Dark blue button */
+  padding: 10px 20px; /* padding 10px top/bottom, 20px left/right - Button size */
+  background: #1F4E78; /* background = Dark blue - Same as heading */
+  color: white; /* color = White text */
+  border: none; /* border none = No border */
+  border-radius: 5px; /* border-radius 5px - Round corner */
+  cursor: pointer; /* cursor pointer = When mouse hovers, show hand cursor - Tells user this is clickable */
+  font-size: 15px; /* font-size 15px */
+}
+.predict-btn:hover { /* .predict-btn:hover = When mouse hovers on button - CSS hover effect - No React needed for hover */
+  background: #2E75B6; /* background = Lighter blue on hover - Button changes colour on hover - Beautiful */
+}
+.result-box-green { /* .result-box-green = Class for High Value result - Green box */
+  background: #E2EFDA; /* background = Light green - High Value = Green = Good */
+  padding: 15px; /* padding */
+  margin-top: 15px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #A9D08E; /* border = Green border */
+}
+.result-box-orange { /* .result-box-orange = Class for Normal result - Orange box */
+  background: #FCE4D6; /* background = Light orange - Normal = Orange */
+  padding: 15px; /* padding */
+  margin-top: 15px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #F4B084; /* border = Orange border */
+}
+.graph-outer { /* .graph-outer = Class for outer graph bar - Grey bar */
+  background: #ddd; /* background = Grey */
+  height: 20px; /* height 20px */
+  width: 300px; /* width 300px - Fixed width */
+  border-radius: 5px; /* round corner */
+}
+.graph-inner { /* .graph-inner = Class for inner graph bar - Blue bar - Width is set by React style={{width: ...}} - CSS gives colour + height, React gives width */
+  background: #1F4E78; /* background = Dark blue */
+  height: 20px; /* height 20px - Same as outer */
+  border-radius: 5px; /* round corner */
+}
+.rag-input { /* .rag-input = Class for RAG question input - Wide input */
+  width: 500px; /* width 500px - Wide */
+  padding: 10px; /* padding 10px */
+  border: 1px solid #BFBFBF; /* border grey */
+  border-radius: 5px; /* round corner */
+}
+.rag-btn { /* .rag-btn = Class for Ask RAG button - Green button */
+  padding: 10px 20px; /* padding */
+  background: #548235; /* background = Green - RAG = Green, Predict = Blue - Different colour to differentiate */
+  color: white; /* white text */
+  border: none; /* no border */
+  border-radius: 5px; /* round corner */
+  margin-left: 10px; /* margin-left 10px - Space between input and button */
+  cursor: pointer; /* hand cursor */
+}
+.rag-answer-box { /* .rag-answer-box = Class for RAG answer - Light yellow box */
+  background: #FFF2CC; /* background = Light yellow - RAG = Yellow */
+  padding: 15px; /* padding */
+  margin-top: 10px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #FFD966; /* border = Yellow border */
+}
+.data-table { /* .data-table = Class for tables - Customers + History */
+  border-collapse: collapse; /* border-collapse = Single border, not double */
+  width: 100%; /* width 100% - Full width */
+  margin-top: 10px; /* margin-top */
+}
+.data-table th { /* .data-table th = Table header - Age, Spend, etc. */
+  background: #1F4E78; /* background = Dark blue - Header dark blue */
+  color: white; /* color = White text */
+  padding: 8px; /* padding */
+  text-align: left; /* text-align left */
+}
+.data-table td { /* .data-table td = Table cell - Data */
+  border: 1px solid #BFBFBF; /* border = Grey border */
+  padding: 8px; /* padding */
+}
+.data-table tr:nth-child(even) { /* tr:nth-child(even) = Every even row - 2nd, 4th, 6th row - CSS pseudo - No React needed */
+  background: #F2F2F2; /* background = Light grey for even rows - Zebra pattern - Easy to read table */
+}
+
+Step 7.6 - Create src/index.css - Global CSS - Optional - Small
+File: react-frontend/src/index.css
+/* index.css - Global CSS - For whole page - Body */
+body { /* body = Whole page */
+  margin: 0; /* margin 0 - No extra space around page */
+  background: #F2F2F2; /* background = Light grey for whole page - App white box will stand out on grey background */
+  font-family: Arial, sans-serif; /* font */
+}
+
+Step 7.7 - Run React
+  cd react-frontend
+  npm start
+  # npm start = Run React - Like mvn spring-boot:run for Java, uvicorn for Python
+  # Expected: Compiled successfully - Local: http://localhost:3000 - Browser auto opens
+Expected Output On React - Correct Output:
+  Heading: Customer Value Predictor - Way 2 - Java + Python Microservices
+  Subtitle: Frontend: React + CSS | Backend: Java Spring Boot (8080) | ML: Python XGBoost + RAG (8000) | DB: PostgreSQL
+  Flow Box: React (3000) -> Java (8080) -> Python ML (8000) -> PostgreSQL (5432)
+  Form Card: Age 35, Spend 2500, Visits 8, Tenure 18 - Predict Button Dark Blue
+  Click Predict With XGBoost - Result Box Green: High Value Customer - Model: xgboost - Top Factor: monthly_spend - SHAP Reason - Saved: Yes - Via: React -> Java -> Python -> PostgreSQL - Graph Blue Bar Long
+  RAG Ask: Question input + Ask RAG Green Button - Try: What to offer to young Pune customer? - Click Ask RAG - Yellow Box: RAG Answer from File 1 - Rahul, Pune, starter discount - Via: React -> Java -> Python RAG -> ChromaDB
+  MCP Tools: List of 3 MCP tools
+  Table 1: All 20 Customers - From PostgreSQL Via Java
+  Table 2: Prediction History - From PostgreSQL Via Java - With XGBoost + SHAP
+Test 2 - Normal: Age 25, Spend 500, Visits 2, Tenure 3 - Click Predict - Expected: Orange Box - Normal Customer - Short Blue Bar - History now 2 rows
+Test RAG 2: What to offer to VIP Delhi customer? - Expected: Answer from File 4 - Sneha, Delhi, VIP, dedicated manager
+Test RAG 3: What to offer to Bangalore premium customer? - Expected: Answer from File 6 - Anjali, Bangalore, premium, referral bonus
+Error: React blank - Solution: F12 Console - Check , } missing in App.js - Check App.css imported? - import './App.css' must be in App.js
+Error: CORS - Solution: Java has @CrossOrigin(origins="*") in CustomerController.java - Check it exists - Restart Java
+Error: Failed to fetch - Solution: Java not running on 8080 - Start Java: mvn spring-boot:run - Python must be running on 8000 - Start Python: uvicorn app_ml:app --reload --port 8000 - Order: PostgreSQL -> Python -> Java -> React
+
+========================================================================================
+PART 8 - FULL START ORDER - MICROSERVICES - VERY IMPORTANT - START IN THIS ORDER
+========================================================================================
+Terminal 1 - PostgreSQL - Must start first - Database for all
+  sudo service postgresql start
+  sudo service postgresql status - Should show active
+
+Terminal 2 - Python ML Service - Must start second - Java calls Python
+  cd customer-microservices/python-ml-service
+  source venv/bin/activate
+  uvicorn app_ml:app --reload --host 0.0.0.0 --port 8000
+  Expected: Uvicorn running on http://0.0.0.0:8000
+
+Terminal 3 - Java Backend - Must start third - React calls Java, Java calls Python
+  cd customer-microservices/java-backend
+  mvn spring-boot:run
+  Expected: Tomcat started on port 8080 - Started CustomerApp
+
+Terminal 4 - React Frontend - Must start last - React calls Java
+  cd customer-microservices/react-frontend
+  npm start
+  Expected: Compiled successfully - Local: http://localhost:3000
+
+If you start in wrong order:
+  - If you start Java before Python, Java will start but Predict will fail - Because Java calls Python, Python not running - Error: Could not connect to Python ML
+  - If you start React before Java, React will show blank tables - Because React calls Java, Java not running - Error: Failed to fetch
+  - Correct order: PostgreSQL -> Python (8000) -> Java (8080) -> React (3000)
+
+Stop All:
+  In each terminal, press Ctrl + C - To stop - Then close terminal
+  Or: lsof -i :8000, kill -9 <PID> - For Python
+  lsof -i :8080, kill -9 <PID> - For Java
+  lsof -i :3000, kill -9 <PID> - For React
+
+========================================================================================
+PART 9 - FULL FLOW - WAY 2 - REHYDRATED
+========================================================================================
+1. User types in React (3000) - Age 35, Spend 2500, Visits 8, Tenure 18 - Clicks Predict - React CSS shows Blue Button
+2. React calls Java POST http://localhost:8080/api/predict?age=35... - React calls ONLY Java, NOT Python
+3. Java receives request in CustomerController.java - predict() function
+4. Java calls Python GET http://localhost:8000/ml-predict?age=35... via RestTemplate - Java -> Python
+5. Python runs XGBoost - XGBoost predicts High Value 1, Spend 2600, SHAP Top Factor monthly_spend - Python returns JSON to Java
+6. Java saves prediction to PostgreSQL predictions table via JdbcTemplate - INSERT - Java is owner of DB
+7. Java returns JSON to React - React shows Green Box + Graph + History updated
+8. User asks RAG: What to offer to young Pune customer? - React calls Java POST /api/rag-ask
+9. Java calls Python GET /ml-rag-ask - Python runs LangGraph: Retrieve (ChromaDB via MCP) -> Check Confidence -> Answer (LangChain prompt) -> Save to rag_logs
+10. Python returns RAG answer to Java, Java returns to React - React shows Yellow Box with Answer from File 1
+11. User refreshes page - React calls Java /api/customers + /api/history - Java reads PostgreSQL directly, returns 20 customers + History - History stays because in PostgreSQL
+
+========================================================================================
+PART 10 - ERROR TABLE - WAY 2 MICROSERVICES
+========================================================================================
+Error: Port 8080 already in use - Why: Java already running - Solution: lsof -i :8080, kill -9 <PID>
+Error: Port 8000 already in use - Why: Python already running - Solution: lsof -i :8000, kill -9 <PID>
+Error: Port 3000 already in use - Why: React already running - Solution: Press Y to use other port
+Error: Port 5432 - PostgreSQL not running - Why: PostgreSQL not started - Solution: sudo service postgresql start
+Error: CORS error in React - Why: Java missing @CrossOrigin - Solution: Check CustomerController.java has @CrossOrigin(origins="*"), restart Java - Python also has CORSMiddleware, check it
+Error: Failed to fetch / Java not running - Why: Java not started - Solution: Start Java: mvn spring-boot:run - Check http://localhost:8080/api/ in browser
+Error: Could not connect to Python ML - Why: Python not running - Solution: Start Python: uvicorn app_ml:app --reload --port 8000 - Java needs Python for Predict + RAG
+Error: password authentication failed - Why: Password mismatch - Solution: Password postgres123 must be same in: Java application.properties, Python app_ml.py, ml_train_advanced.py, load_to_postgres.py - Reset: sudo -u postgres psql, ALTER USER postgres PASSWORD 'postgres123';
+Error: ModuleNotFoundError: xgboost / chromadb - Why: Python libraries not installed - Solution: pip install xgboost chromadb, venv active
+Error: xgb_model.pkl not found - Why: ML training not run - Solution: python3 ml_train_advanced.py in python-ml-service folder
+Error: Collection not found - Why: RAG setup not run - Solution: rm -rf chroma_db, python3 rag_setup.py in python-ml-service folder
+Error: Maven download slow / BUILD FAILURE - Why: First time Maven downloads jars, or pom.xml error - Solution: Wait 2-3 minutes, check pom.xml syntax - <dependency> tags closed? - Run mvn clean install to see error
+Error: React blank page - Why: App.js error - Solution: F12 Console - Check , } missing - Check import './App.css' exists
+Error: CSS not applying - Button white, not blue - Why: App.css not imported - Solution: Check App.js has import './App.css'; - Check className matches CSS class - Example: className="predict-btn" must match .predict-btn in App.css - React uses className, not class
+Error: History empty - Why: No Predict clicked yet - Solution: Click Predict once, history will show 1 row
+Error: RAG answer empty - Why: ChromaDB empty - Solution: Check rag_docs has 10 files, run rag_setup.py
+
+========================================================================================
+PART 11 - FINAL CHECK - ALL FILES LIST - WAY 2
+========================================================================================
+  cd customer-microservices
+  ls -R
+Expected:
+  java-backend/pom.xml, java-backend/src/main/resources/application.properties, java-backend/src/main/java/com/customer/CustomerApp.java, java-backend/src/main/java/com/customer/CustomerController.java
+  python-ml-service/customers.csv, python-ml-service/load_to_postgres.py, python-ml-service/ml_train_advanced.py, python-ml-service/rag_setup.py, python-ml-service/app_ml.py, python-ml-service/xgb_model.pkl, python-ml-service/preprocess.pkl, python-ml-service/xgb_reg.pkl, python-ml-service/lgb_model.pkl, python-ml-service/rag_docs/ (10 files), python-ml-service/chroma_db/
+  react-frontend/package.json, react-frontend/src/App.js, react-frontend/src/App.css, react-frontend/src/index.js, react-frontend/src/index.css
+Check PostgreSQL:
+  sudo -u postgres psql -d customer_db
+  \dt - Should show customers, predictions, rag_logs
+  SELECT COUNT(*) FROM customers; - 20
+  SELECT COUNT(*) FROM predictions; - Number of Predict clicks
+  SELECT COUNT(*) FROM rag_logs; - Number of RAG asks
+  \q
+Check Python ML:
+  http://localhost:8000/ - Python ML Service running...
+  http://localhost:8000/docs - Test /ml-predict, /ml-rag-ask, /ml-mcp-tools
+Check Java:
+  http://localhost:8080/api/ - Java Backend running...
+  http://localhost:8080/api/customers - 20 customers via Java
+  http://localhost:8080/api/history - History via Java
+Check React:
+  http://localhost:3000 - Way 2 UI - React + CSS - Predict + RAG + MCP + 2 Tables + Graph
+
+========================================================================================
+PART 12 - WHAT TO SAY TO PARTICIPANTS - ONE MINUTE SCRIPT - WAY 2
+========================================================================================
+"Friends, Way 2 is Microservices - React calls ONLY Java, Java calls Python, Both use same PostgreSQL.
+React + CSS is Frontend - React is Brain - What happens on click, call Java. CSS is Makeup - How it looks - Blue button, Green box, Yellow RAG box.
+Java Spring Boot is Main Backend - Port 8080 - Handles Customers, History, Save, Security - Enterprise standard - Infosys, Barclays use Java.
+Python FastAPI is ML Service - Port 8000 - Handles XGBoost, RAG, LangChain, LangGraph, MCP - AI Brain - Best in Python.
+Old ML was Linear + Logistic - Straight line. Advanced ML is XGBoost - Tree + Boosting, Fast, High Accuracy, SHAP tells WHY.
+RAG is 10 files in ChromaDB - When you ask question, RAG searches files by meaning, answers from files.
+LangChain is Chain - Question -> Retrieve -> Answer. LangGraph is Graph - Retrieve -> Check -> Answer OR Re-Retrieve - Loop if confidence low.
+MCP is Standard - Like USB for AI tools - get_prediction, search_docs, get_customer_history - All follow same MCP standard.
+This is Solution Architect project - Java + Python + React + CSS + PostgreSQL + XGBoost + RAG + LangChain + LangGraph + MCP - All in one."
+
+END - Way 2 - Java + Python Microservices - Full Project - Author: Hyarel Sonawane
+========================================================================================
