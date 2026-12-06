@@ -1,0 +1,129 @@
+This new screenshot is actually expected behavior.
+
+You opened:
+
+Plain Text
+http://192.168.11.139:8080
+
+But your controller is mapped to:
+
+Java
+@RequestMapping("/api")
+
+That means there is no endpoint at /.
+
+Spring is looking for:
+
+Plain Text
+GET /
+
+and finding nothing, so it shows:
+
+Plain Text
+404 Whitelabel Error Page
+
+This is normal.
+
+Your available endpoints are:
+
+✅ Works:
+
+Plain Text
+http://192.168.11.139:8080/api/customers
+
+Should work:
+
+Plain Text
+http://192.168.11.139:8080/api/history
+
+Should work after changing home mapping:
+
+Plain Text
+http://192.168.11.139:8080/api
+
+POST endpoints:
+
+Plain Text
+http://192.168.11.139:8080/api/predict
+http://192.168.11.139:8080/api/rag-ask
+If you want http://192.168.11.139:8080 to work
+
+
+Add another controller method:
+
+
+@GetMapping("/")
+public Map<String, String> root() {
+
+    Map<String, String> map = new HashMap<>();
+
+    map.put("message", "Spring Boot Server Running");
+
+    return map;
+}
+
+
+}
+
+But because your class already has:
+
+Java
+@RequestMapping("/api")
+
+this would become:
+
+Plain Text
+/api/
+
+not root.
+
+For a true root endpoint, create another controller:
+
+Java
+
+
+==
+  @RestController
+public class HomeController {
+
+    @GetMapping("/")
+    public String home() {
+        return "Spring Boot Running";
+    }
+}
+  
+Conclusion
+
+From everything you've shown:
+
+✅ Spring Boot is running
+
+✅ Controller is detected
+
+✅ PostgreSQL connection is working
+
+✅ /api/customers returns data
+
+✅ Backend architecture is functioning
+
+The Whitelabel page at:
+
+Plain Text
+http://192.168.11.139:8080
+
+is not an error in your application. It simply means:
+
+"No API exists at /."
+
+Since /api/customers works, your Java backend is already running correctly. The next thing I would test is:
+
+Plain Text
+http://192.168.11.139:8080/api/history
+
+to verify the predictions table and then test the Python integration through /api/predict.
+
+  ============
+
+
+
+  
