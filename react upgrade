@@ -1,0 +1,94 @@
+The error in your screenshot is:
+
+Plain Text
+You are running Node 12.22.9.
+Create React App requires Node 14 or higher.
+Please update your version of Node.
+
+Your React project is not failing because of React code. It is failing because your Node.js version is too old.
+
+Check Current Version
+Shell
+node -v
+
+You will likely see:
+
+Shell
+v12.22.9
+Recommended: Install Node.js 20 LTS
+
+For Ubuntu:
+
+Shell
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+Verify:
+
+Shell
+node -v
+npm -v
+
+Expected:
+
+Shell
+v20.x.x
+10.x.x
+If Using NVM (Best Option)
+
+Check:
+
+Shell
+nvm --version
+
+Install latest LTS:
+
+Shell
+nvm install --lts
+nvm use --lts
+nvm alias default lts/*
+
+Verify:
+
+Shell
+node -v
+Clean React Dependencies
+
+After upgrading Node:
+
+Shell
+cd react-frontend
+ 
+rm -rf node_modules
+rm package-lock.json
+ 
+npm install
+npm start
+If React App Was Created Long Ago
+
+Old create-react-app projects sometimes have dependency issues. After upgrading Node, if you get errors such as:
+
+Plain Text
+webpack
+react-scripts
+babel
+
+share:
+
+Shell
+cat package.json
+
+and I can tell whether the project needs dependency upgrades.
+
+For Your Microservices Setup
+
+You should ideally have:
+
+Plain Text
+Node.js : v20 LTS
+React : Port 3000
+Java Spring : Port 8080
+Python FastAPI : Port 8000
+PostgreSQL : Port 5432
+
+Right now your Java backend is working (/api/customers returns data), so the next blocker is simply upgrading Node.js before running the React frontend.
