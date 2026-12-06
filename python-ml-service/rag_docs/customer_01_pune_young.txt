@@ -1,0 +1,3 @@
+  Customer: Rahul, Age 25, City Pune, Monthly Spend 500, Visits 2, Tenure 3 months, Type Normal Customer.
+  Point of view: Young customer, just started job, low budget, visits less, needs discount offer, needs starter plan.
+  Recommendation: Give 10% starter discount, send WhatsApp offer, do not push premium plan.

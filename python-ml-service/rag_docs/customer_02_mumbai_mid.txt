@@ -1,0 +1,3 @@
+Customer: Priya, Age 30, City Mumbai, Monthly Spend 1200, Visits 5, Tenure 12 months, Type Normal Customer.
+  Point of view: Stable job, medium spend, visits regularly, can upgrade if given EMI option.
+  Recommendation: Offer EMI plan, show mid plan benefits, invite to loyalty program.

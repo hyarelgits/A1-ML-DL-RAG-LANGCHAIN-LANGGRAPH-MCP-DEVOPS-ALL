@@ -1,0 +1,3 @@
+ Customer: Rohit, Age 28, City Nashik, Monthly Spend 800, Visits 3, Tenure 6 months, Type Normal Customer.
+  Point of view: Price sensitive, low spend, needs low cost plan, sensitive to price increase.
+  Recommendation: Keep low cost plan, do not increase price, give combo offer.
