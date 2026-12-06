@@ -1,0 +1,188 @@
+Before pushing to GitHub, create a proper .gitignore so you don't upload unnecessary files like node_modules, Python virtual environments, build outputs, IDE files, or secrets.
+
+For your project structure:
+
+Plain Text
+customer-microservices/
+├── react-frontend/
+├── java-backend/
+├── python-ml-service/
+├── .gitignore
+
+Create .gitignore in the project root:
+
+# =========================
+# Python
+# =========================
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+.pytest_cache/
+
+# ML Models
+*.pkl
+*.joblib
+*.h5
+
+# =========================
+# Node / React
+# =========================
+node_modules/
+build/
+dist/
+.npm/
+.cache/
+
+# =========================
+# Java / Spring Boot
+# =========================
+target/
+*.class
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+
+# =========================
+# IDE Files
+# =========================
+.vscode/
+.idea/
+*.swp
+
+# =========================
+# OS Files
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Environment Variables
+# =========================
+.env
+.env.local
+.env.production
+.env.development
+
+# =========================
+# Logs
+# =========================
+logs/
+*.log
+
+# =========================
+# Database Files
+# =========================
+*.sqlite
+*.db
+
+
+====
+
+
+From project root:
+
+Shell
+cd ~/Desktop/customer-microservices
+ 
+git init
+
+===========
+
+Verify .gitignore
+
+Check what will be committed:
+
+Shell
+git status
+
+
+
+==========
+
+
+You should NOT see:
+
+Plain Text
+node_modules/
+venv/
+target/
+__pycache__/
+
+
+
+========
+
+
+
+Add Files
+Shell
+git add .
+Commit
+Shell
+git commit -m "Initial commit - React Java Python PostgreSQL microservices"
+Create GitHub Repository
+
+Example:
+
+Plain Text
+customer-microservices
+Connect Repository
+
+Replace with your repo URL:
+
+Shell
+git remote add origin https://github.com/hyarelgits/customer-microservices.git
+
+Verify:
+
+Shell
+git remote -v
+Push
+
+For main branch:
+
+Shell
+git branch -M main
+git push -u origin main
+Before Pushing, Check for Secrets
+
+Run:
+
+Shell
+find . -name ".env"
+Shell
+grep -Ri "password" .
+Shell
+grep -Ri "api_key" .
+
+Make sure you are not pushing:
+
+OpenAI API keys
+PostgreSQL passwords
+AWS credentials
+Azure credentials
+.env files
+Final Verification
+
+Check repository size:
+
+Shell
+du -sh .
+
+Check staged files:
+
+Shell
+git status
+
+Then push:
+
+Shell
+git push -u origin main
+
+This is the standard process for your React + Spring Boot + Python ML + PostgreSQL microservices project.
+
