@@ -1,0 +1,128 @@
+The error in your screenshot is:
+
+Python
+ValueError: could not convert string to float: '[5E-1]'
+
+It occurs inside:
+
+Python
+explainer = shap.TreeExplainer(xgb_model)
+
+while SHAP is trying to read the XGBoost model's base_score.
+
+Why this happens
+
+Your version of SHAP is not compatible with your version of XGBoost.
+
+SHAP expects:
+
+Plain Text
+base_score = 0.5
+
+but newer XGBoost versions may store:
+
+Plain Text
+base_score = [5E-1]
+
+SHAP tries:
+
+Python
+float('[5E-1]')
+
+which fails and produces:
+
+Python
+ValueError: could not convert string to float: '[5E-1]'
+ 
+Check versions
+
+Run:
+
+Shell
+pip show xgboost
+pip show shap
+
+or
+
+Shell
+python3 -c "import xgboost, shap; print('XGBoost=',xgboost.__version__); print('SHAP=',shap.__version__)"
+Fix Option 1 (Recommended)
+
+Upgrade SHAP:
+
+Shell
+pip install --upgrade shap
+
+or
+
+Shell
+pip install shap==0.46.0
+
+Recent SHAP versions handle newer XGBoost models correctly.
+
+Fix Option 2
+
+Downgrade XGBoost:
+
+Shell
+pip uninstall xgboost
+pip install xgboost==1.7.6
+ 
+
+Many SHAP examples work reliably with:
+
+Plain Text
+xgboost==1.7.6
+shap==0.46.0
+Fix Option 3 (Fastest)
+
+Skip SHAP temporarily:
+
+Find:
+
+Python
+print("\n=== STEP 8 - SHAP ===")
+ 
+explainer = shap.TreeExplainer(xgb_model)
+shap_values = explainer(X_test)
+ 
+shap.summary_plot(shap_values, X_test)
+
+Comment it:
+
+Python
+print("\n=== STEP 8 - SHAP ===")
+ 
+# explainer = shap.TreeExplainer(xgb_model)
+# shap_values = explainer(X_test)
+# shap.summary_plot(shap_values, X_test)
+
+Then verify the rest of the pipeline works.
+
+Best combination for your Ubuntu ML project
+
+Create/update requirements.txt:
+
+Plain Text
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.5.2
+xgboost==1.7.6
+shap==0.46.0
+matplotlib==3.9.2
+seaborn==0.13.2
+joblib==1.4.2
+psycopg2-binary==2.9.10
+sqlalchemy==2.0.36
+
+Then:
+
+Shell
+pip install -r requirements.txt
+
+Also paste lines 70-95 of ml_train_advanced.py, especially around:
+
+Python
+explainer = shap.TreeExplainer(xgb_model)
+
+and I can give you the exact code change needed for your project.
