@@ -1,0 +1,342 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app_ml:app", "--host", "0.0.0.0", "--port", "8000"]
+
+
+
+requirements.txt
+
+
+fastapi
+uvicorn
+pandas
+numpy
+scikit-learn
+xgboost
+lightgbm
+catboost
+optuna
+shap
+mlflow
+joblib
+psycopg2-binary
+chromadb
+langchain
+langchain-community
+langgraph
+sentence-transformers
+
+
+.dockerignore
+
+Create:
+
+.dockerignore
+
+
+venv
+__pycache__
+.git
+*.pyc
+*.pyo
+*.pyd
+.ipynb_checkpoints
+data
+mlruns
+
+
+
+Build
+
+From inside your python-ml-service folder:
+
+docker build -t python-ml-service .
+
+
+
+
+Run
+docker run -d \
+--name python-ml-service \
+-p 8000:8000 \
+python-ml-service
+Verify
+docker ps
+
+Test:
+
+curl http://localhost:8000/docs
+
+or open:
+
+http://localhost:8000/docs
+
+If docker build still fails, send the actual output of:
+
+docker build -t python-ml-service .
+
+and I'll identify the exact line causing the error.
+
+
+
+============================
+
+
+
+Correct Java Dockerfile
+File: java-backend/Dockerfile
+
+
+
+# Stage 1 - Build
+
+FROM maven:3.9-eclipse-temurin-21 AS build
+
+WORKDIR /app
+
+COPY pom.xml .
+
+COPY src ./src
+
+RUN mvn package -DskipTests
+
+# Stage 2 - Run
+
+FROM eclipse-temurin:21-jre
+
+WORKDIR /app
+
+COPY --from=build /app/target/*.jar app.jar
+
+EXPOSE 8080
+
+CMD ["java", "-jar", "app.jar"]
+
+
+
+
+Correct React Dockerfile
+
+File: react-frontend/Dockerfile
+
+
+
+FROM node:20
+
+WORKDIR /app
+
+COPY package.json .
+
+RUN npm install
+
+COPY . .
+
+EXPOSE 3000
+
+CMD ["npm", "start"]
+
+
+
+Python
+cd python-ml-ser*ice
+docker build -t python-ml-serv*ce .
+Java
+cd jav*-backend
+docker build -t customer-*ackend .
+*
+React
+cd react*frontend
+docker build -t react-frontend .
+
+
+====================
+
+
+
+
+docker-compose.yml
+
+
+version: '3.9'
+
+services:
+
+  postgres:
+    image: postgres:15
+    container_name: customer_postgres
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: customer_db
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d customer_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  python-ml:
+    build: ./python-ml-service
+    container_name: customer_python_ml
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      DB_HOST: postgres
+      DB_NAME: customer_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    volumes:
+      - ./python-ml-service/rag_docs:/app/rag_docs
+      - ./python-ml-service/customers.csv:/app/customers.csv
+
+    restart: unless-stopped
+
+  java-backend:
+    build: ./java-backend
+    container_name: customer_java
+
+    ports:
+      - "8080:8080"
+
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres123
+      PYTHON_ML_URL: http://python-ml:8000
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      python-ml:
+        condition: service_started
+
+    restart: unless-stopped
+
+  react-frontend:
+    build: ./react-frontend
+    container_name: customer_react
+
+    ports:
+      - "3000:3000"
+
+    environment:
+      REACT_APP_API_URL: http://localhost:8080
+
+    depends_on:
+      - java-backend
+
+    stdin_open: true
+    tty: true
+
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+
+==============
+
+
+customer-microservices/
+│
+├── docker-compose.yml
+│
+├── java-backend/
+│   ├── Dockerfile
+│   └── pom.xml
+│
+├── python-ml-service/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── app_ml.py
+│   ├── customers.csv
+│   └── rag_docs/
+│
+└── react-frontend/
+    ├── Dockerfile
+    ├── package.json
+    └── src/
+
+=========
+
+
+Run:
+
+
+
+docker compose config
+If there are YAML errors, Docker will show the exact line number.
+
+Start everything
+
+
+docker compose up --build
+Or detached mode:
+
+
+
+docker compose up -d --build
+Check container status
+
+
+docker ps
+Expected containers:
+
+
+
+customer_postgres
+customer_python_ml
+customer_java
+customer_react
+Check logs
+
+
+docker compose logs -f
+ 
+or
+
+
+
+docker logs customer_java
+docker logs customer_python_ml
+docker logs customer_react
+docker logs customer_postgres
+This is the correct production-ready format for your docker-compose.yml.
+
+
+
+
+
+
+Fix any Compose errors
+
+Add PostgreSQL initialization SQL
+
+Test all service endpoints
+
+
+
