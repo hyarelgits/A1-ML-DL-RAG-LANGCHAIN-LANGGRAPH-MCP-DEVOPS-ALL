@@ -1,0 +1,35 @@
+Login to PostgreSQL:
+
+
+
+sudo -u postgres psql
+List databases:
+
+
+
+\l
+Connect to your application database:
+
+
+
+\c customerdb
+
+
+ \dt
+
+
+CREATE TABLE predictions (
+    id BIGSERIAL PRIMARY KEY,
+    age INTEGER,
+    monthly_spend DOUBLE PRECISION,
+    visits INTEGER,
+    tenure_months INTEGER,
+    predicted_label VARCHAR(100),
+    predicted_spend DOUBLE PRECISION,
+    model_used VARCHAR(255),
+    shap_reason TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+SELECT * FROM predictions;
