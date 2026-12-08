@@ -1,0 +1,343 @@
+HOW TO INSTALL NPM AND NODE.JS IN UBUNTU - COMPLETE PROCESS - NO STEP SKIPPED
+========================================================================================================
+For: Ubuntu VM, Simple ML App, Customer Predictor, React JS Projects
+Best Way: Way 2 - Node 20 from NodeSource - Use This For React
+========================================================================================================
+
+PART 0 - WHAT IS NODE.JS AND NPM - IN SIMPLE ENGLISH
+-----------------------------------------------------
+Node.js = A tool to run JavaScript outside browser. React needs Node.js to run.
+NPM = Node Package Manager. A tool to install React packages like react, react-dom, etc.
+Example: npm install react = Download react package from internet.
+Example: npm start = Start React app on http://localhost:3000
+
+When you install Node.js from Ubuntu, NPM comes inside it. You do NOT need to install NPM separately if you use Way 2.
+
+========================================================================================================
+PART 1 - PREREQUISITES - CHECK BEFORE INSTALLING - DO NOT SKIP
+========================================================================================================
+Your Computer: Ubuntu VM (like before, same VM where you did Docker, PostgreSQL, Kafka)
+
+Step 1.1 - Open Terminal:
+Press Ctrl + Alt + T
+Terminal must open. All commands below are in terminal.
+
+Step 1.2 - Check Internet:
+ping -c 2 google.com
+# ping = Check internet
+# -c 2 = Send 2 packets only
+# Expected: 2 packets received, reply from google
+# If no internet, npm install will fail. Fix internet first.
+
+Step 1.3 - Check If Node Already Installed:
+node --version
+npm --version
+# node --version = Show Node version, example v20.18.0
+# npm --version = Show NPM version, example 10.8.0
+# If both show version, ALREADY INSTALLED. Do NOT install again. Go to PART 5 - Test.
+# If it shows "command not found", go to PART 2.
+
+========================================================================================================
+PART 2 - STEP 1 - UPDATE UBUNTU FIRST - ALWAYS DO THIS BEFORE ANY INSTALL
+========================================================================================================
+Step 2.1 - Update Package List:
+sudo apt update
+# sudo = Run as admin
+# apt = Ubuntu package manager
+# update = Download latest list of packages from Ubuntu server
+# Wait 1-2 minutes, do not close terminal.
+
+Step 2.2 - Upgrade Existing Packages:
+sudo apt upgrade -y
+# upgrade = Upgrade old packages to new version
+# -y = Yes, do not ask again, auto yes
+# Wait 2-3 minutes.
+
+Why This Step Is Important:
+If you do NOT update, Ubuntu says "package not found" or installs very old Node version like v12. Always update first.
+
+========================================================================================================
+PART 3 - STEP 2 - REMOVE OLD BROKEN NODE IF YOU TRIED BEFORE
+========================================================================================================
+If you tried before and it failed, clean first. If this is first time, you can skip this part, but doing it is safe.
+
+Step 3.1 - Remove Old Node and NPM:
+sudo apt remove -y nodejs npm
+# apt remove = Remove package
+# -y = Auto yes
+# nodejs = Old Node package name in Ubuntu
+# npm = NPM package
+
+Step 3.2 - Remove Extra Files:
+sudo apt autoremove -y
+# autoremove = Remove packages that are no longer needed
+
+Why This Step:
+Old Node v12 fights with new Node v20. This cleans the fight, so new install is clean.
+
+========================================================================================================
+PART 4 - STEP 3 - WAY 2 - BEST WAY - INSTALL NODE 20 + NPM FROM NODESOURCE
+========================================================================================================
+This is the BEST WAY for React, Frontend, Simple ML App, Customer Predictor.
+It gives Node 20, which React 18 needs. React needs Node 18 or higher.
+
+Step 4.1 - Install curl if not installed:
+sudo apt install -y curl
+# curl = Tool to download from internet
+# -y = Auto yes
+# If curl already installed, it will say already installed, no problem.
+
+Step 4.2 - Add NodeSource Node 20 Source to Ubuntu:
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# curl -fsSL = Download file from NodeSource website, -f = fail if error, -s = silent, -S = show error, -L = follow link
+# https://deb.nodesource.com/setup_20.x = Link for Node 20 setup
+# | = Pipe, send download output to next command
+# sudo -E bash - = Run downloaded script as admin, -E = Keep environment variables
+# What this does: It tells Ubuntu where to download Node 20 from. It does NOT install Node yet, only adds source.
+# Wait 1 minute, must show "Setting up NodeSource" and no error.
+
+Step 4.3 - Install Node.js - This also installs NPM inside:
+sudo apt install -y nodejs
+# apt install = Install package
+# -y = Auto yes
+# nodejs = Node.js package, this package already includes npm inside
+# You do NOT need to run sudo apt install npm separately if you use this way
+# Wait 1-2 minutes.
+
+Step 4.4 - Check Version - Must Show This:
+node --version
+# Expected Output: v20.18.0 or v20.19.0 or any v20.xxx
+# If you see v20.xxx = SUCCESS
+# If you see v12 or v10 = OLD VERSION, you used Way 1 by mistake. Go to PART 3 and do Way 2 again.
+
+npm --version
+# Expected Output: 10.8.0 or 10.9.0 or any 10.xxx
+# If you see 10.xxx = SUCCESS
+
+Step 4.5 - Check Where It Is Installed:
+which node
+# Expected: /usr/bin/node
+which npm
+# Expected: /usr/bin/npm
+# which = Show path where command is installed
+
+If Step 4.4 and 4.5 show correct, INSTALL IS DONE. Go to PART 5.
+
+========================================================================================================
+PART 4A - WAY 1 - SIMPLE WAY - ONLY FOR QUICK TEST - NOT FOR REACT
+========================================================================================================
+This way is easy but gives OLD Node version in Ubuntu 22.04, like Node 12. React 18 needs Node 18+. So DO NOT use this for your project. Use Way 2 above.
+Only read this to understand difference.
+
+Command for Way 1:
+sudo apt install -y nodejs npm
+# nodejs = Node package
+# npm = NPM package, in Way 1 you need to install npm separately
+node --version
+npm --version
+# In Ubuntu 22.04, this may show v12.22.9, which is TOO OLD for React 18.
+# If you already did Way 1 and got v12, remove it with PART 3 and do Way 2.
+
+========================================================================================================
+PART 4B - WAY 3 - NVM WAY - FOR ADVANCED - MULTIPLE NODE VERSIONS
+========================================================================================================
+NVM = Node Version Manager. Use this only if you want Node 18 for one project and Node 20 for another project.
+For new learner, DO NOT use this now. Way 2 is enough. Only read for future.
+
+Step 1 - Install NVM:
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+# curl -o- = Download and show output
+# | bash = Run downloaded script
+
+Step 2 - Load NVM:
+source ~/.bashrc
+# source = Load file
+# ~/.bashrc = File where NVM settings are saved
+
+Step 3 - Install Node 20 with NVM:
+nvm install 20
+# nvm install = Install Node version
+# 20 = Node 20
+
+Step 4 - Use Node 20:
+nvm use 20
+# nvm use = Switch to Node 20
+
+Step 5 - Check:
+node --version
+# Must show v20.xxx
+
+Note: If you use NVM, after restart you must run "nvm use 20" again, otherwise node not found. That is why Way 2 is better for beginner, Way 2 stays after restart.
+
+========================================================================================================
+PART 5 - STEP 4 - TEST WITH REAL PROJECT - PROVE IT WORKS
+========================================================================================================
+Step 5.1 - Create Test Folder:
+mkdir -p ~/Desktop/test-node
+# mkdir = Make directory, make folder
+# -p = Create parent folders if not exist, no error if folder already exists
+# ~/Desktop/test-node = Path for test folder
+
+Step 5.2 - Go Inside Test Folder:
+cd ~/Desktop/test-node
+# cd = Change directory
+# pwd must show: /home/your-user/Desktop/test-node
+
+Step 5.3 - Create package.json - Project file:
+npm init -y
+# npm init = Create new Node project
+# -y = Yes to all questions, use default values
+# This creates package.json file in test-node folder
+# Check:
+ls -lh
+# Must see package.json file
+
+Step 5.4 - Install React Package - Test NPM Download:
+npm install react
+# npm install = Download package from internet
+# react = React package name
+# Wait 30 seconds, must show "added 1 package" or "added 3 packages"
+# Check:
+ls -lh
+# Must see node_modules folder and package-lock.json file
+
+Step 5.5 - Run Simple Node Test:
+node -e "console.log('Node is working Boss')"
+# node -e = Run Node code directly from terminal, -e = Execute
+# console.log = Print message
+# Expected Output: Node is working Boss
+# If this shows, Node + NPM are 100% working.
+
+========================================================================================================
+PART 6 - STEP 5 - USE NODE FOR YOUR SIMPLE ML APP FRONTEND
+========================================================================================================
+After Node is installed, this is how you run your Simple Project Frontend:
+
+Step 6.1 - Go to Frontend Folder:
+cd ~/Desktop/simple-ml-app/frontend
+# cd = Change directory
+# Path must be your Simple ML App frontend folder
+
+Step 6.2 - Install React Packages - First Time Only:
+npm install
+# npm install = Read package.json and install all packages listed inside
+# First time takes 1-2 minutes, downloads react, react-dom, react-scripts
+# After restart, do NOT run npm install again unless you deleted node_modules folder
+
+Step 6.3 - Start React App:
+npm start
+# npm start = Run start script from package.json, which is "react-scripts start"
+# Must open browser automatically to http://localhost:3000
+# Must show "Simple ML App - Student Marks Predictor" UI
+# If backend is OFF, Predict will fail, that is OK. Start backend in other terminal.
+# Stop React with Ctrl + C
+
+========================================================================================================
+PART 7 - AFTER RESTART - WHAT TO DO - NO REINSTALL NEEDED
+========================================================================================================
+Node.js installed with Way 2 STAYS after restart. You do NOT need to install again.
+
+After restart, only check:
+node --version
+npm --version
+# Must still show v20.xxx and 10.xxx
+
+If you used NVM Way 3, after restart you must run:
+source ~/.bashrc
+nvm use 20
+# Then check node --version
+
+For Simple ML App Frontend after restart:
+cd ~/Desktop/simple-ml-app/frontend
+npm start
+# No need npm install again, unless you see error "Cannot find module react"
+
+========================================================================================================
+PART 8 - COMMON ERRORS + SOLUTIONS - NO PANIC
+========================================================================================================
+Error 1: npm: command not found
+Cause: You installed nodejs but npm not installed, or you used old Ubuntu.
+Fix:
+sudo apt install -y npm
+npm --version
+# Must show version after fix.
+
+Error 2: node: command not found but nodejs found
+Cause: In old Ubuntu, command is "nodejs" not "node".
+Fix: Use Way 2, it creates "node" correctly. Or make link:
+sudo ln -s /usr/bin/nodejs /usr/bin/node
+# ln -s = Create shortcut link
+# /usr/bin/nodejs = Old command path
+# /usr/bin/node = New command path
+node --version
+# Must show version now.
+
+Error 3: EACCES permission denied when you do npm install -g
+Cause: NPM trying to write to system folder /usr/lib/node_modules, no permission.
+Fix: Never use "sudo npm install" for normal packages. For global packages only, use:
+sudo npm install -g <package-name> --unsafe-perm=true
+# -g = Global, install for all users
+# --unsafe-perm=true = Allow as admin
+
+Error 4: curl: command not found
+Cause: curl not installed in VM.
+Fix:
+sudo apt install -y curl
+# Then run Way 2 Step 4.2 again.
+
+Error 5: After restart, Node not found again
+Cause: You installed with NVM but did not run source ~/.bashrc, or you are in different terminal.
+Fix: Close terminal, open new terminal, run node --version again. If you used Way 2, it must show. If you used NVM, run source ~/.bashrc and nvm use 20.
+
+Error 6: npm ERR! code EADDRINUSE, Port 3000 already in use
+Cause: Old React app still running on port 3000.
+Fix:
+lsof -i :3000
+# lsof = List open files, -i :3000 = Show what is using port 3000
+kill -9 <PID>
+# kill -9 = Force stop, <PID> = Number from lsof output, example 12345
+# Or press Ctrl + C in old terminal where React was running, then npm start again.
+
+Error 7: npm install takes very long or fails with network error
+Cause: Internet slow or npm server busy.
+Fix:
+npm cache clean --force
+# npm cache clean = Clean old cache
+# --force = Force clean
+npm install
+# Try again, check internet with ping -c 2 google.com
+
+Error 8: Node version is v12 or v10, React says "You are running Node v12, React needs Node 18+"
+Cause: You used Way 1, Ubuntu apt gave old Node.
+Fix: Remove old Node with PART 3, then do Way 2 again to get Node 20.
+
+========================================================================================================
+PART 9 - FULL COMMANDS IN ORDER - COPY PASTE ONE BY ONE
+========================================================================================================
+For fresh Ubuntu VM, copy these 6 commands one by one in order, no skip:
+
+1. sudo apt update
+2. sudo apt upgrade -y
+3. sudo apt install -y curl
+4. curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+5. sudo apt install -y nodejs
+6. node --version
+7. npm --version
+
+If Step 6 shows v20.xxx and Step 7 shows 10.xxx, you are DONE.
+
+For Test Project:
+8. mkdir -p ~/Desktop/test-node
+9. cd ~/Desktop/test-node
+10. npm init -y
+11. npm install react
+12. node -e "console.log('Node is working Boss')"
+
+For Simple ML App Frontend:
+13. cd ~/Desktop/simple-ml-app/frontend
+14. npm install
+15. npm start
+# Open http://localhost:3000
+
+END OF FILE - NODE.JS + NPM INSTALLED SUCCESSFULLY - CONGRATS BOSS!
+========================================================================================================
