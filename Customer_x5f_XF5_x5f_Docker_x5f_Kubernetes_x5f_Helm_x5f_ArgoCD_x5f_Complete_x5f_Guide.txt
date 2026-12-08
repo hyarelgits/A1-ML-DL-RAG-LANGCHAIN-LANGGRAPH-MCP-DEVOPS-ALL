@@ -1,0 +1,411 @@
+CUSTOMER VALUE PREDICTOR - WAY 2 - COMPLETE DEVOPS GUIDE
+Docker + Docker Compose + Kubernetes (Minikube) + Helm + Argo CD
+Project: Customer_XF5 Predictor - Way 2 - Java + Python Microservices
+Frontend: React JS + CSS (3000) - Backend: Java Spring Boot (8080) + Python FastAPI ML (8000)
+Database: PostgreSQL (5432) - ML: XGBoost + RAG + LangChain + LangGraph + MCP
+Author: Hyarel Sonawane - Run On: Ubuntu VM
+
+PART 0 - FULL MAP
+Your Project Now - 3 Terminals:
+  Terminal 1 - Python FastAPI - Port 8000 - python-ml-service - app_ml.py
+  Terminal 2 - Java Spring Boot - Port 8080 - java-backend - CustomerApp.java
+  Terminal 3 - React JS - Port 3000 - react-frontend - App.js
+  Hidden 4th - PostgreSQL - Port 5432 - Database customer_db
+After This Guide:
+  Dockerfile -> Image -> Docker Compose -> Container -> Docker Hub -> Minikube -> Deployment -> Pod -> Helm -> Argo CD
+Remember: Dockerfile Makes Image. Compose Runs Images As Containers. Deployment Makes Pod. Helm Controls Pods. Argo CD Controls Helm From GitHub.
+Ports: React 3000, Java 8080, Python 8000, PostgreSQL 5432, Argo CD UI 8081 (8081 to avoid clash with Java 8080)
+
+PART 1 - PREREQUISITES - UBUNTU VM
+Step 1.1 - Check Ubuntu: lsb_release -a - Expected Ubuntu 22.04 or 24.04
+Step 1.2 - Update: sudo apt update ; sudo apt upgrade -y
+Step 1.3 - Check Project Folder: ls ~/Desktop/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL - Must see java-backend, python-ml-service, react-frontend. Then cd into customer-microservices folder.
+Step 1.4 - Install Curl, Git: sudo apt install curl git unzip wget -y ; curl --version ; git --version
+Step 1.5 - Install Docker:
+  sudo apt remove docker docker-engine docker.io containerd runc -y
+  sudo apt install ca-certificates curl gnupg lsb-release -y
+  sudo mkdir -p /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+  sudo apt update
+  sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
+  docker --version - Expected Docker 24/25/26
+  docker compose version - Expected Compose v2.x - Use docker compose with space, not docker-compose with dash
+  sudo usermod -aG docker $USER
+  newgrp docker - OR close terminal and open new - MUST DO, else permission denied
+  docker run hello-world - Expected Hello from Docker!
+  Error permission denied: run newgrp docker again, or sudo docker run hello-world, or restart VM
+  Error Cannot connect to Docker daemon: sudo service docker start
+Step 1.6 - Check Java/Python/Node: java --version (21), python3 --version, node --version (18/20), npm --version, mvn --version
+Step 1.7 - Docker Hub Account: Go to https://hub.docker.com, Sign Up, Username example hyarelsonawane - Remember it, use same in all image names. Verify email. Then in VM: docker login - Username: hyarelsonawane, Password: your password - Expected Login Succeeded
+
+PART 2 - DOCKERFILE - 3 DOCKERFILES - CONVERT APP INTO DOCKER IMAGE
+Dockerfile = Recipe - How To Make Image. Need 3 Dockerfiles. No Dockerfile for PostgreSQL - Use official postgres:15 image directly.
+
+Step 2.1 - Python Dockerfile - python-ml-service/Dockerfile - Port 8000:
+  FROM python:3.11-slim - Base image - Python already installed
+  WORKDIR /app - Work inside /app
+  COPY requirements.txt . - Copy requirements first for cache
+  RUN pip install --no-cache-dir -r requirements.txt - Install libraries inside Docker
+  COPY . . - Copy all files - app_ml.py, customers.csv, rag_docs, .pkl files
+  EXPOSE 8000 - Container will use 8000
+  CMD ["uvicorn", "app_ml:app", "--host", "0.0.0.0", "--port", "8000"] - Same as Terminal 1 command
+  Create requirements.txt in python-ml-service:
+    fastapi, uvicorn, pandas, polars, scikit-learn, xgboost, lightgbm, catboost, optuna, shap, mlflow, joblib, psycopg2-binary, chromadb, langchain, langchain-community, langgraph, sentence-transformers, pydantic
+  Create .dockerignore in python-ml-service:
+    venv, __pycache__, .git, *.pyc - Do NOT copy venv (500 MB) to Docker
+
+Step 2.2 - Java Dockerfile - java-backend/Dockerfile - Port 8080 - Two Stage Build:
+  STAGE 1 BUILD:
+  FROM maven:3.9-eclipse-temurin-21 AS build - Maven + Java 21 for building
+  WORKDIR /app
+  COPY pom.xml .
+  COPY src ./src
+  RUN mvn package -DskipTests - Makes .jar in target/ - Skip tests for faster build
+  STAGE 2 RUN:
+  FROM eclipse-temurin:21-jre - Only Java Runtime, no Maven - Small, fast
+  WORKDIR /app
+  COPY --from=build /app/target/*.jar app.jar - Copy jar from Stage 1 to Stage 2
+  EXPOSE 8080
+  CMD ["java", "-jar", "app.jar"] - Same as mvn spring-boot:run but using jar
+  Note: Java application.properties uses localhost - Inside Docker localhost will NOT work - Fixed in Docker Compose via env vars - See Part 3 Step 3.2
+
+Step 2.3 - React Dockerfile - react-frontend/Dockerfile - Port 3000:
+  FROM node:20 - Node 20 + npm already installed
+  WORKDIR /app
+  COPY package.json .
+  RUN npm install - Install React + axios
+  COPY . . - Copy src/App.js, src/App.css, public, etc.
+  EXPOSE 3000
+  CMD ["npm", "start"] - Same as Terminal 3
+  Note: React App.js calls http://localhost:8080/api - Browser runs outside Docker, so localhost is correct for browser - Do NOT change to service name for React.
+
+Step 2.4 - Check: ls -R - Must see java-backend/Dockerfile, python-ml-service/Dockerfile, python-ml-service/requirements.txt, react-frontend/Dockerfile
+
+PART 3 - DOCKER COMPOSE - RUN ALL CONTAINERS WITH 1 COMMAND
+File: customer-microservices/docker-compose.yml - 1 File for whole project. Create with nano docker-compose.yml
+
+Full File:
+  services:
+    postgres:
+      image: postgres:15
+      container_name: customer_postgres
+      environment:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: postgres123
+        POSTGRES_DB: customer_db
+      ports: ["5432:5432"]
+      volumes: [postgres_data:/var/lib/postgresql/data]
+      healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres -d customer_db"], interval: 5s, timeout: 5s, retries: 10}
+    python-ml:
+      build: ./python-ml-service
+      container_name: customer_python_ml
+      ports: ["8000:8000"]
+      environment: {DB_HOST: postgres, DB_NAME: customer_db, DB_USER: postgres, DB_PASSWORD: postgres123}
+      depends_on: {postgres: {condition: service_healthy}}
+      volumes: [./python-ml-service/rag_docs:/app/rag_docs, ./python-ml-service/customers.csv:/app/customers.csv]
+      restart: unless-stopped
+    java-backend:
+      build: ./java-backend
+      container_name: customer_java
+      ports: ["8080:8080"]
+      environment:
+        SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer_db
+        SPRING_DATASOURCE_USERNAME: postgres
+        SPRING_DATASOURCE_PASSWORD: postgres123
+        PYTHON_ML_URL: http://python-ml:8000
+      depends_on: {postgres: {condition: service_healthy}, python-ml: {condition: service_started}}
+      restart: unless-stopped
+    react-frontend:
+      build: ./react-frontend
+      container_name: customer_react
+      ports: ["3000:3000"]
+      environment: {REACT_APP_API_URL: http://localhost:8080}
+      depends_on: [java-backend]
+      stdin_open: true
+      tty: true
+      restart: unless-stopped
+  volumes: {postgres_data:}
+
+Step 3.2 - IMPORTANT FIX - localhost vs Service Name - READ THIS:
+  Problem: In Way 2, Python uses host=localhost, Java uses jdbc:postgresql://localhost:5432, Java calls http://localhost:8000. Inside Docker, localhost = This container itself, NOT other container. Java localhost:8000 looks inside Java container for Python - Not found - Connection refused.
+  Solution Option A - Env Vars:
+    Java: Spring Boot auto reads SPRING_DATASOURCE_URL and PYTHON_ML_URL from compose env - No code change - Already set above.
+    Python: Change app_ml.py get_db() to read env:
+      import os
+      def get_db():
+          return psycopg2.connect(host=os.getenv("DB_HOST", "localhost"), dbname=os.getenv("DB_NAME", "customer_db"), user=os.getenv("DB_USER", "postgres"), password=os.getenv("DB_PASSWORD", "postgres123"))
+    What it does: If DB_HOST exists (in Docker it is postgres) use postgres. If not (in VM Terminal) use localhost. Same code works in both.
+    React: Do NOT change localhost - Browser is outside Docker, browser localhost:8080 = Java on host - Correct.
+
+Step 3.3 - Build All Images - First time 5-10 min:
+  docker compose build
+  docker images - Must see 3 images + postgres:15
+  Error Dockerfile not found: Check Dockerfile in correct folder, capital D.
+  Error Maven BUILD FAILURE: Check pom.xml, check internet, run again.
+  Error npm install failed: Check package.json, check internet.
+
+Step 3.4 - Start All Containers - 1 Command - Replaces 3 Terminals:
+  docker compose up - Shows logs for all 4 - Keep terminal open.
+  Or detached: docker compose up -d - Run in background.
+  docker ps - Must see 4 containers Up.
+  docker logs customer_python_ml / docker logs customer_java / docker logs customer_react / docker logs customer_postgres
+
+Step 3.5 - Create Tables + Load Data Inside Docker - First Time Only:
+  docker exec -it customer_postgres psql -U postgres -d customer_db
+  Inside:
+    CREATE TABLE IF NOT EXISTS customers (id SERIAL PRIMARY KEY, age INT, monthly_spend INT, visits INT, tenure_months INT, high_value INT);
+    CREATE TABLE IF NOT EXISTS predictions (id SERIAL PRIMARY KEY, age INT, monthly_spend INT, visits INT, tenure_months INT, predicted_label TEXT, predicted_spend FLOAT, model_used TEXT DEFAULT 'xgboost', shap_reason TEXT, created_at TIMESTAMP DEFAULT NOW());
+    CREATE TABLE IF NOT EXISTS rag_logs (id SERIAL PRIMARY KEY, question TEXT, answer TEXT, sources TEXT, created_at TIMESTAMP DEFAULT NOW());
+    \dt - Must show 3 tables
+    \q
+  Load 20 customers from VM terminal (Docker maps 5432 to host):
+    cd python-ml-service ; source venv/bin/activate ; python3 load_to_postgres.py
+  Check: docker exec -it customer_postgres psql -U postgres -d customer_db -c "SELECT COUNT(*) FROM customers;" - Expected 20
+  If .pkl / chroma_db not copied: docker exec -it customer_python_ml python3 ml_train_advanced.py ; docker exec -it customer_python_ml python3 rag_setup.py ; docker restart customer_python_ml
+
+Step 3.6 - Test Via Docker Compose:
+  React: http://localhost:3000
+  Java: http://localhost:8080/api/
+  Python: http://localhost:8000/
+  Predict: Age 35, Spend 2500, Visits 8, Tenure 18 - Expected Green Box High Value - Saved Yes
+  RAG: What to offer to young Pune customer with low spend? - Expected Yellow Box Rahul, Pune, starter discount
+  Check DB: docker exec -it customer_postgres psql -U postgres -d customer_db -c "SELECT COUNT(*) FROM predictions;" - Expected 1+
+
+Step 3.7 - Stop / Start:
+  docker compose down - Stops, keeps postgres_data volume, data stays
+  docker compose down -v - Stops + deletes data - Fresh DB only if you want fresh
+  docker compose up -d - Start again
+  docker restart customer_java - Restart one only
+  docker compose up --build -d python-ml - Rebuild after Python code change
+  docker compose up --build -d java-backend - Rebuild after Java change
+  docker compose up --build -d react-frontend - Rebuild after React change
+
+PART 4 - PUSH IMAGES TO DOCKER HUB - SO KUBERNETES CAN PULL
+Why Push? Kubernetes needs Images from somewhere. Best practice Push to Docker Hub, Kubernetes Pulls from Hub. Replace hyarelsonawane with YOUR username everywhere.
+Step 4.1 - Login: docker login - Username hyarelsonawane, Password your password - Expected Login Succeeded
+Step 4.2 - Tag: docker images - See current names. Then:
+  docker tag customer-microservices-python-ml hyarelsonawane/customer-python:v1
+  docker tag customer-microservices-java-backend hyarelsonawane/customer-java:v1
+  docker tag customer-microservices-react-frontend hyarelsonawane/customer-react:v1
+  docker images - Must see 3 new tagged images
+Step 4.3 - Push:
+  docker push hyarelsonawane/customer-python:v1
+  docker push hyarelsonawane/customer-java:v1
+  docker push hyarelsonawane/customer-react:v1
+  Check on https://hub.docker.com/u/hyarelsonawane - Must see 3 repos with tag v1
+  Error denied: docker login again, check username spelling.
+Step 4.4 - Pull Test: docker pull hyarelsonawane/customer-python:v1 etc - Expected Already exists / Pulled
+
+PART 5 - KUBERNETES PREREQUISITES - kubectl + Minikube
+Step 5.1 - Install kubectl:
+  curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+  sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+  rm kubectl
+  kubectl version --client - Expected v1.28/1.29/1.30
+Step 5.2 - Install Minikube:
+  curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+  sudo install minikube-linux-amd64 /usr/local/bin/minikube
+  rm minikube-linux-amd64
+  minikube version - Expected v1.33/1.34
+Step 5.3 - Stop Docker Compose Before Minikube - Port Clash: docker compose down ; docker ps - Must be empty (Docker engine still running, only Compose containers stopped)
+Step 5.4 - Start Minikube - First time 3-5 min:
+  minikube start --driver=docker --memory=4096 --cpus=2
+  --driver=docker = Use Docker to run Minikube. --memory=4096 = 4GB RAM. --cpus=2 = 2 CPUs.
+  minikube status - Expected host Running, kubelet Running, apiserver Running
+  kubectl get nodes - Expected minikube Ready control-plane
+  kubectl get pods -A - System pods Running
+  Error Minikube failed: sudo service docker start, minikube delete, minikube start again
+Step 5.5 - Addons: minikube addons enable ingress ; minikube addons enable metrics-server ; minikube addons list
+
+PART 6 - KUBERNETES PLAIN FILES - DEPLOYMENT + SERVICE - 3 PODS
+Deployment = Tells K8s: Make This Many Pods From This Image, If Pod Dies Restart It. Service = Gives Pod Fixed Name + Port, So Other Pods Can Find It Even If IP Changes. Pod = Wrapper Around Container - 1 Pod Has 1 Container In Our Project.
+Need 8 Files: k8s/postgres-deployment.yaml, k8s/postgres-service.yaml, k8s/python-deployment.yaml, k8s/python-service.yaml, k8s/java-deployment.yaml, k8s/java-service.yaml, k8s/react-deployment.yaml, k8s/react-service.yaml
+Create folder: mkdir -p k8s ; cd k8s
+
+Step 6.1 - Postgres Deployment + Service:
+  postgres-deployment.yaml:
+    apiVersion: apps/v1, kind: Deployment, metadata.name: postgres-deployment, labels app: postgres
+    spec.replicas: 1, selector.matchLabels app: postgres, template.metadata.labels app: postgres, template.spec.containers: - name postgres, image postgres:15, ports containerPort 5432, env POSTGRES_USER postgres, POSTGRES_PASSWORD postgres123, POSTGRES_DB customer_db, volumeMounts postgres-storage mountPath /var/lib/postgresql/data, volumes postgres-storage persistentVolumeClaim claimName postgres-pvc
+    --- PVC: apiVersion v1, kind PersistentVolumeClaim, metadata.name postgres-pvc, spec.accessModes ReadWriteOnce, resources.requests.storage 1Gi
+  postgres-service.yaml:
+    apiVersion v1, kind Service, metadata.name postgres-service, spec.selector app postgres, ports port 5432 targetPort 5432, type ClusterIP (only inside K8s, not exposed outside)
+
+Step 6.2 - Python Deployment + Service - Port 8000:
+  python-deployment.yaml: apiVersion apps/v1, kind Deployment, name python-deployment, labels app python-ml, replicas 1, selector app python-ml, containers - name python-ml, image hyarelsonawane/customer-python:v1 (YOUR username), imagePullPolicy IfNotPresent, ports containerPort 8000, env DB_HOST postgres-service (NOT localhost, NOT postgres), DB_NAME customer_db, DB_USER postgres, DB_PASSWORD postgres123
+  python-service.yaml: apiVersion v1, kind Service, name python-service, selector app python-ml, ports port 8000 targetPort 8000, type ClusterIP (Java calls Python via python-service:8000, React browser does NOT call Python directly)
+
+Step 6.3 - Java Deployment + Service - Port 8080:
+  java-deployment.yaml: name java-deployment, labels app java-backend, replicas 1, containers - name java-backend, image hyarelsonawane/customer-java:v1, ports 8080, env SPRING_DATASOURCE_URL jdbc:postgresql://postgres-service:5432/customer_db (postgres-service NOT localhost), SPRING_DATASOURCE_USERNAME postgres, SPRING_DATASOURCE_PASSWORD postgres123, PYTHON_ML_URL http://python-service:8000 (python-service NOT localhost)
+  java-service.yaml: name java-service, selector app java-backend, ports 8080, type ClusterIP
+
+Step 6.4 - React Deployment + Service - Port 3000:
+  react-deployment.yaml: name react-deployment, labels app react-frontend, replicas 1, containers - name react-frontend, image hyarelsonawane/customer-react:v1, ports 3000, env REACT_APP_API_URL http://localhost:8080 (Browser outside K8s, so localhost is correct for browser)
+  react-service.yaml: name react-service, selector app react-frontend, ports port 3000 targetPort 3000 nodePort 30300, type NodePort (Expose to outside VM, browser opens http://<minikube-ip>:30300, NodePort range 30000-32767)
+
+Step 6.5 - Deploy All - Plain kubectl - Without Helm First - For Learning:
+  kubectl apply -f k8s/postgres-deployment.yaml
+  kubectl apply -f k8s/postgres-service.yaml
+  kubectl apply -f k8s/python-deployment.yaml
+  kubectl apply -f k8s/python-service.yaml
+  kubectl apply -f k8s/java-deployment.yaml
+  kubectl apply -f k8s/java-service.yaml
+  kubectl apply -f k8s/react-deployment.yaml
+  kubectl apply -f k8s/react-service.yaml
+  kubectl get pods - Expected 4 Pods Running 1/1 - postgres, python, java, react - 3 Containers = 3 Pods + 1 Postgres Pod = 4 Pods - You were right!
+  kubectl get services - Expected postgres ClusterIP 5432, python ClusterIP 8000, java ClusterIP 8080, react NodePort 3000:30300
+  kubectl get deployments - Expected 4 Deployments READY 1/1
+  kubectl logs <pod-name> - Logs. kubectl describe pod <pod-name> - Why failed. kubectl get pods -A etc.
+  minikube ip - Example 192.168.49.2 - Open Browser http://192.168.49.2:30300 - React UI. Or minikube service react-service --url - Copy URL, open in browser.
+  Create Tables in K8s Postgres: kubectl get pods -l app=postgres - Copy Pod name. kubectl exec -it <postgres-pod> -- psql -U postgres -d customer_db - Then CREATE TABLE customers/predictions/rag_logs same as Part 3 Step 3.5. Then \q. Load data via port-forward: kubectl port-forward service/postgres-service 5432:5432 & - Then in VM terminal cd python-ml-service, source venv/bin/activate, python3 load_to_postgres.py - Then kill port-forward.
+
+Step 6.6 - Kubernetes Basic Commands:
+  kubectl get pods, kubectl get pods -A, kubectl get services, kubectl get deployments, kubectl get nodes
+  kubectl describe pod <pod-name>, kubectl logs <pod-name>, kubectl logs -f <pod-name>
+  kubectl exec -it <pod-name> -- bash - Go inside Pod
+  kubectl delete pod <pod-name> - Deployment recreates it automatically - Good to test restart
+  kubectl delete -f k8s/ - Delete all. kubectl apply -f k8s/ - Apply all.
+  kubectl scale deployment python-deployment --replicas=2 - Make 2 Python Pods. kubectl scale deployment python-deployment --replicas=1 - Back to 1.
+  kubectl port-forward service/java-service 8080:8080 - Forward Java to localhost:8080. kubectl port-forward service/react-service 3000:3000
+  kubectl top pods, kubectl top nodes - Needs metrics-server
+  Advanced: kubectl get pods -o wide, kubectl get pods --show-labels, kubectl get events --sort-by=.metadata.creationTimestamp, kubectl rollout status deployment/java-deployment, kubectl rollout history deployment/java-deployment, kubectl rollout undo deployment/java-deployment, kubectl set image deployment/python-deployment python-ml=hyarelsonawane/customer-python:v2, kubectl config view, kubectl cluster-info
+
+Step 6.7 - Delete Plain K8s Before Helm - Avoid Duplicate: kubectl delete -f k8s/ - Then kubectl get pods - Expected No resources - Helm can create fresh.
+
+PART 7 - HELM - CONTROL ALL PODS WITH 1 COMMAND
+Helm = Package Manager for K8s - Like npm for JS, pip for Python. Helm Chart = Folder with all K8s files + values.yaml - 1 Chart for whole project. Without Helm 8 files, 8 kubectl apply. With Helm 1 chart, 1 helm install.
+Step 7.1 - Install Helm: curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash ; helm version - Expected v3.15/3.16 ; helm list - Expected empty, no charts yet.
+Step 7.2 - Create Chart: mkdir -p customer-chart/templates ; cd customer-chart
+  Chart.yaml: apiVersion v2, name customer-chart, description Customer Value Predictor Way 2, type application, version 1.0.0, appVersion "1.0.0"
+  values.yaml - MASTER CONTROL - Change only this file:
+    postgres: {image: "postgres:15", port: 5432, user: "postgres", password: "postgres123", db: "customer_db", replicas: 1}
+    python: {image: "hyarelsonawane/customer-python:v1", port: 8000, replicas: 1, dbHost: "postgres-service"}
+    java: {image: "hyarelsonawane/customer-java:v1", port: 8080, replicas: 1, dbUrl: "jdbc:postgresql://postgres-service:5432/customer_db", pythonUrl: "http://python-service:8000"}
+    react: {image: "hyarelsonawane/customer-react:v1", port: 3000, nodePort: 30300, replicas: 1}
+  Templates: cp ../k8s/*.yaml templates/ - 8 files. Then replace hardcoded with {{ .Values.xxx }}:
+    Python: image: "{{ .Values.python.image }}", replicas: {{ .Values.python.replicas }}, containerPort: {{ .Values.python.port }}, DB_HOST value: "{{ .Values.python.dbHost }}"
+    Java: image: "{{ .Values.java.image }}", replicas: {{ .Values.java.replicas }}, containerPort: {{ .Values.java.port }}, SPRING_DATASOURCE_URL value: "{{ .Values.java.dbUrl }}", PYTHON_ML_URL value: "{{ .Values.java.pythonUrl }}"
+    React: image: "{{ .Values.react.image }}", replicas: {{ .Values.react.replicas }}, containerPort: {{ .Values.react.port }}, service port: {{ .Values.react.port }}, nodePort: {{ .Values.react.nodePort }}
+    Postgres: image: "{{ .Values.postgres.image }}", replicas: {{ .Values.postgres.replicas }}, containerPort: {{ .Values.postgres.port }}
+    Note: Strings with quotes "{{ ... }}", numbers without quotes {{ ... }}. Names must match values.yaml exactly.
+Step 7.4 - Test: helm lint ./customer-chart - Expected 1 chart linted, 0 failed. helm template ./customer-chart - Shows all 8 files with values filled - Check images correct.
+Step 7.5 - Install: helm install customer ./customer-chart - helm install = Install chart, customer = Release name, ./customer-chart = Path. Expected NAME customer, STATUS deployed, REVISION 1. kubectl get pods - 4 Pods Running. helm list - customer deployed. kubectl get svc - 4 Services. minikube service react-service --url - Open React.
+Step 7.6 - Basic Helm: helm list, helm list -A, helm status customer, helm get values customer, helm get manifest customer, helm uninstall customer - Deletes all Pods in 1 command, helm install customer ./customer-chart - Install again, helm upgrade customer ./customer-chart - Upgrade after values.yaml change.
+Step 7.7 - Upgrade v1 to v2 Example:
+  docker build -t hyarelsonawane/customer-python:v2 ./python-ml-service ; docker push hyarelsonawane/customer-python:v2
+  Change values.yaml python image v1 -> v2, save.
+  helm upgrade customer ./customer-chart - Expected Release upgraded. kubectl get pods -w - Python Pod restarts, new Pod v2 starts. kubectl describe pod <python-pod> | grep Image - Must show v2.
+Step 7.8 - Advanced Helm:
+  helm upgrade customer ./customer-chart --set python.image=hyarelsonawane/customer-python:v2 - Change without editing values.yaml
+  helm upgrade customer ./customer-chart --set java.replicas=2 - Scale Java to 2 Pods
+  helm upgrade customer ./customer-chart -f custom-values.yaml - Use different values file - values-prod.yaml, values-dev.yaml
+  helm history customer - Show Revisions 1,2 etc.
+  helm rollback customer 1 - Back to Revision 1 if v2 fails. helm rollback customer 2 - Forward again.
+  helm template ./customer-chart --set python.image=...v2 - Dry run show.
+  helm install customer ./customer-chart --dry-run --debug - Show what Helm will do without creating Pods.
+  helm show values ./customer-chart - Show default values.
+  helm package ./customer-chart - Makes customer-chart-1.0.0.tgz - Shareable.
+  helm repo add bitnami https://charts.bitnami.com/bitnami - Ready charts for Postgres, Redis etc. helm search repo postgres
+Step 7.9 - Uninstall Before Argo CD: helm uninstall customer ; helm list - Empty ; kubectl get pods - No resources - Argo CD can install fresh.
+
+PART 8 - ARGO CD - DEPLOY AUTOMATICALLY FROM GITHUB - GITOPS
+Argo CD = GitOps Tool - Watches GitHub, Auto Deploys Whatever Is In GitHub To K8s. GitOps = Git Is Truth - If Git Says v2, K8s Must Be v2 - Argo CD Makes It Happen. Without Argo CD you manually helm upgrade every time. With Argo CD you only push to GitHub, Argo CD helm upgrades for you.
+Flow: You Push To GitHub -> Argo CD Sees Change (every 30 sec) -> Argo CD Deploys Helm Chart To K8s -> Pods Updated - No manual kubectl/helm.
+
+Step 8.1 - Push Code + Helm Chart To GitHub - Argo CD watches GitHub, not VM folder:
+  Repo: https://github.com/hyarelgits/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git - Branch main or master - Check your repo, use same everywhere.
+  git --version ; ls -a - If no .git, git init
+  git remote -v - If empty, git remote add origin https://github.com/hyarelgits/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git (YOUR repo URL)
+  git branch - Check main or master
+  git add . - Adds customer-chart, k8s, Dockerfiles, compose, all code
+  git commit -m "Customer XF5 - Docker + K8s + Helm + Argo CD - Full DevOps"
+  git push origin main (or master) - Uses GitHub Personal Access Token, not password - GitHub Settings -> Developer settings -> Personal access tokens -> Generate new token -> Copy, use as password.
+  Check on website - Must see customer-chart folder, docker-compose.yml etc. values.yaml must have correct images v1.
+
+Step 8.2 - Install Argo CD - Runs as Pods inside Minikube:
+  kubectl create namespace argocd - Namespace = Separate area for Argo CD Pods.
+  kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml - Official install - Takes 2-3 min.
+  kubectl get pods -n argocd - Wait until all Running: argocd-application-controller, argocd-server, argocd-repo-server, argocd-redis, argocd-dex-server - If Pending, wait, kubectl get pods -n argocd -w
+  kubectl get svc -n argocd - argocd-server ClusterIP 80,443
+
+Step 8.3 - Open Argo CD UI - Login:
+  Get Password: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d - Copy password, save it - Secret deleted after first login.
+  Port-Forward - Open NEW Terminal, Keep Open: kubectl port-forward svc/argocd-server -n argocd 8081:443 - Forward VM 8081 to Argo CD 443 - Why 8081? Java uses 8080, Argo CD cannot use 8080. Keep terminal open, if close UI stops.
+  Open Browser http://localhost:8081 - Username admin, Password from above, Sign In - Dashboard empty, no Applications yet.
+  Error Connection refused: Port-forward terminal closed, run again. Error Invalid password: Get password again, check no extra space.
+
+Step 8.4 - Create Argo CD Application - Tells Argo CD What To Deploy:
+  File: argocd-application.yaml - In customer-microservices folder, same level as customer-chart, NOT inside chart. Create with nano argocd-application.yaml:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Application
+    metadata: {name: customer-xf5, namespace: argocd}
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/hyarelgits/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git - YOUR repo, ends with .git
+        targetRevision: main - YOUR branch, main or master
+        path: customer-microservices/customer-chart - Exact path to chart in GitHub - Check on GitHub website, copy path - If chart at root, use customer-chart
+        helm: {values: | - Leave empty, use values.yaml}
+      destination: {server: https://kubernetes.default.svc - Means This cluster Minikube, namespace: default}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true} - prune: If you delete file from GitHub, Argo CD deletes Pod. selfHeal: If someone deletes Pod manually, Argo CD recreates it.
+        syncOptions: [CreateNamespace=true]
+  Save: Ctrl+O, Enter, Ctrl+X. Notes: path must be exact, targetRevision must be your branch, repoURL must end with .git.
+
+Step 8.5 - Apply Application:
+  kubectl apply -f argocd-application.yaml - Expected application.argoproj.io/customer-xf5 created
+  kubectl get applications -n argocd - Expected customer-xf5 Synced Healthy (or OutOfSync then Synced after 30 sec)
+  In UI http://localhost:8081 - customer-xf5 GREEN Synced Healthy - Click it, diagram: postgres, python, java, react Deployments -> Pods GREEN, 4 Services GREEN.
+  kubectl get pods - 4 Pods Running - Created by Argo CD, not manual.
+  helm list - customer-xf5 Deployed - Argo CD uses Helm under hood.
+
+Step 8.6 - Test Auto Deploy - Change, Push, Watch Auto Update - Proves Argo CD Works:
+  Change values.yaml: python replicas 1 -> 2, save.
+  git add customer-chart/values.yaml ; git commit -m "Test Argo CD - Change Python replicas to 2" ; git push origin main (or master)
+  Wait 30-60 sec, do nothing - Argo CD watches every 30 sec - In UI OutOfSync -> Synced. kubectl get pods -w - New Python Pod starting, then 2 Pods Running.
+  kubectl get pods - Expected 5 Pods - 1 Postgres, 2 Python, 1 Java, 1 React - Argo CD auto deployed without helm upgrade / kubectl apply - This is GitOps!
+  Change back: replicas 2 -> 1, commit, push, wait 30 sec, Argo CD auto syncs back to 1 Pod.
+
+Step 8.7 - Argo CD Basic:
+  kubectl get applications -n argocd, kubectl get application customer-xf5 -n argocd, kubectl describe application customer-xf5 -n argocd, kubectl delete -f argocd-application.yaml - Deletes Application, with prune true also deletes Pods - Careful.
+  UI: Sync - Manual Sync if automated off. Refresh - Check GitHub now without waiting 30 sec. History - Sync history. Rollback - Back to previous sync if new fails.
+
+Step 8.8 - Argo CD Advanced - Interview:
+  Sync Status: Synced = GitHub and K8s same GREEN. OutOfSync = GitHub new, K8s old YELLOW - Will auto sync. Health: Healthy = All Pods Running GREEN. Degraded = Some Pods Failing RED - Check logs. Progressing = Pods starting YELLOW.
+  SelfHeal: If someone deletes Pod via kubectl delete pod, Argo CD recreates in 30 sec - Because GitHub says Pod should exist.
+  Prune: If you delete Deployment from GitHub, Argo CD deletes Pod from K8s.
+  Multi-Env: Real company has 3 Applications - Dev, Staging, Prod - Each watches different branch - Dev watches dev, Prod watches main - Same chart, different values - values-dev.yaml, values-prod.yaml - For learning 1 Application.
+  Argo CD CLI Optional:
+    curl -sSL -o argocd-linux-amd64 https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64 ; sudo install -m 555 argocd-linux-amd64 /usr/local/bin/argocd ; rm argocd-linux-amd64 ; argocd version
+    argocd login localhost:8081 --username admin --password <password> --insecure
+    argocd app list, argocd app get customer-xf5, argocd app sync customer-xf5, argocd app history customer-xf5, argocd app rollback customer-xf5 1
+
+PART 9 - FULL VERIFICATION - FINAL CHECK AFTER ARGO CD
+  Docker Hub: https://hub.docker.com/u/hyarelsonawane - 3 Repos v1
+  minikube status - host Running, kubelet Running, apiserver Running
+  kubectl get pods -n argocd - All Argo CD Pods Running
+  kubectl get pods - 4 Pods Running postgres, python, java, react 1/1
+  kubectl get applications -n argocd - customer-xf5 Synced Healthy - UI http://localhost:8081 GREEN
+  minikube service react-service --url - Open URL - React UI - Form, Predict, RAG, Tables, Graph
+  Predict: Age 35, Spend 2500, Visits 8, Tenure 18 - Green Box High Value Saved Yes - Pods still GREEN
+  RAG: What to offer to young Pune customer with low spend? - Yellow Box Rahul, Pune, starter discount
+  DB: kubectl get pods -l app=postgres - Copy Pod name. kubectl exec -it <postgres-pod> -- psql -U postgres -d customer_db -c "SELECT COUNT(*) FROM customers;" - Expected 20. SELECT COUNT(*) FROM predictions; - Expected 1+
+
+PART 10 - ERROR TABLE - ALL ERRORS + SOLUTIONS
+Docker: permission denied - sudo usermod -aG docker $USER, newgrp docker, restart VM. Cannot connect daemon - sudo service docker start. Dockerfile not found - Check Dockerfile capital D in correct folder. Maven BUILD FAILURE - Check pom.xml, internet. npm install failed - Check package.json, internet. Port 8080 already in use - docker compose down, or lsof -i :8080 kill -9 PID. Port 5432 already in use - VM Postgres + Docker Postgres both 5432 - sudo service postgresql stop, keep only Docker Postgres.
+Compose: Service depends on postgres not running - docker compose logs postgres, docker compose down -v, up again. Could not connect Postgres localhost - Use service name postgres / postgres-service NOT localhost - See Part 3 Step 3.2. Could not connect Python localhost:8000 - Use http://python-ml:8000 in Compose, http://python-service:8000 in K8s. React blank - Check Java running, docker logs customer_java.
+Docker Hub: denied - docker login again, check username. name unknown - Tag must be username/image:tag lowercase.
+K8s/Minikube: minikube not found - Reinstall Part 5.2. kubectl not found - Reinstall Part 5.1. Minikube failed - sudo service docker start, minikube delete, start again. ImagePullBackOff - Image name wrong, not pushed, private without secret - Check image name, Docker Hub, kubectl describe pod. CrashLoopBackOff - App crashes - kubectl logs <pod> - Check Python library, Java jar, React npm. Pending - No resources - minikube delete, start with more memory. Service Not Found - kubectl get svc, check service name python-service NOT python-ml. Connection refused Java to Python - Use http://python-service:8000 NOT localhost.
+Helm: helm not found - Reinstall Part 7.1. template error - Check {{ }} syntax, values.yaml names match, quotes. INSTALLATION FAILED release already exists - helm list, helm upgrade OR helm uninstall then install. Upgrade did not change Pod - Change tag to v2, or imagePullPolicy Always, or kubectl rollout restart deployment/python-deployment.
+Argo CD: OutOfSync - Wait 30 sec auto sync, or click Sync, kubectl get application. Degraded - kubectl get pods, kubectl logs <pod>, fix code, push to GitHub. UI Connection refused - Port-forward closed, run kubectl port-forward svc/argocd-server -n argocd 8081:443 again. Invalid password - Get password again, check no space. Application Unknown - Check repoURL ends .git, branch correct, path correct, repo public. Path does not exist - Check GitHub path, fix path, kubectl apply -f argocd-application.yaml again.
+
+PART 11 - STOP ALL - CLEAN UP - WHEN YOU STOP FOR DAY
+  Stop Port-Forward: In port-forward terminal Ctrl+C - UI stops, Pods still running.
+  Stop Minikube: minikube stop - Pods stopped, data stays - Next day minikube start - Pods start again.
+  Start Next Day: minikube start ; kubectl get pods - Wait 1-2 min ; kubectl port-forward svc/argocd-server -n argocd 8081:443 ; Open http://localhost:8081
+  Delete Everything - Fresh Only If You Want: helm uninstall customer ; kubectl delete -f argocd-application.yaml ; kubectl delete -f k8s/ ; minikube delete ; docker compose down -v
+
+PART 12 - INTERVIEW SCRIPT - ONE MINUTE - DOCKER + K8S + HELM + ARGO CD
+"Sir, My Customer Value Predictor is Way 2 Microservices - React, Java, Python, PostgreSQL. For DevOps, I first made 3 Dockerfiles - 1 Python, 1 Java, 1 React - Dockerfile makes Image. Then 1 docker-compose.yml - Runs 3 Containers + Postgres with 1 command docker compose up - For local test. Then pushed 3 Images to Docker Hub - hyarelsonawane/customer-python:v1, customer-java:v1, customer-react:v1 - So Kubernetes can pull. Then installed Minikube - Small Kubernetes inside VM - And kubectl to talk to Kubernetes. Then made 4 Deployments + 4 Services - Deployment makes Pod, Service gives fixed name - 3 Containers = 3 Pods + 1 Postgres Pod = 4 Pods. Then used Helm - 1 Helm Chart controls all 4 Pods with 1 command - helm install, helm upgrade, helm rollback - values.yaml is master control. Then used Argo CD - GitOps - I push code to GitHub, Argo CD watches GitHub every 30 seconds, auto deploys Helm Chart to Kubernetes - No manual kubectl or helm needed after setup - If GitHub says v2, Kubernetes becomes v2 automatically - SelfHeal and Prune keep GitHub and Kubernetes in sync. This is full DevOps chain - Terminal to Docker to Kubernetes to Helm to Argo CD."
+
+END - Customer XF5 - Docker + Kubernetes + Helm + Argo CD - Complete Guide - Author: Hyarel Sonawane
