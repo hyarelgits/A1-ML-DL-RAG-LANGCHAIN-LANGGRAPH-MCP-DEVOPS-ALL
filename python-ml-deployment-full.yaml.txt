@@ -1,0 +1,79 @@
+# python-ml-deployment.yaml - FULL FILE
+# Python-ML + PostgreSQL integration + Java / React check
+
+# ============ DEPLOYMENT ============
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-ml-deployment
+  labels:
+    app: python-ml
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: python-ml
+  template:
+    metadata:
+      labels:
+        app: python-ml
+    spec:
+      containers:
+      - name: python-ml
+        image: hyarelsonawane/customer-python:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        env:
+        # --- PostgreSQL - YES, REQUIRED ---
+        # Python saves customers / predictions to customer_db
+        # Without this, app tries localhost and crashes
+        - name: DB_HOST
+          value: "postgres-service"
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: "customer_db"
+        - name: DB_USER
+          value: "postgres"
+        - name: DB_PASSWORD
+          value: "postgres123"
+        # --- Java Backend - NO, NOT NEEDED IN THIS FILE ---
+        # Java calls Python, Python does NOT call Java.
+        # So NO JAVA_URL / JAVA_SERVICE env here.
+        # Java's own file needs: PYTHON_ML_URL=http://python-service:8000
+        # --- React Frontend - NO, NOT NEEDED IN THIS FILE ---
+        # React calls Java only, never calls Python directly.
+        # So NO REACT_URL env here.
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+
+---
+# ============ SERVICE ============
+# Java needs this Service to reach Python by name: http://python-service:8000
+apiVersion: v1
+kind: Service
+metadata:
+  name: python-service
+  labels:
+    app: python-ml
+spec:
+  type: ClusterIP
+  selector:
+    app: python-ml
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+
+# ================= HOW YOUR FLOW WORKS =================
+# React (Browser) -> Java (java-service:8080) -> Python (python-service:8000) -> Postgres (postgres-service:5432)
+# React -> Java only
+# Java -> Python + Postgres
+# Python -> Postgres only
+# Python does NOT need Java or React env.
