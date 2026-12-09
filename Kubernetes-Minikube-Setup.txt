@@ -1,0 +1,188 @@
+KUBERNETES WITH MINIKUBE - COMPLETE SETUP GUIDE
+================================================
+
+PART 1: INSTALL MINIKUBE AND START KUBERNETES
+------------------------------------------------
+Step 1: Download Minikube
+Go to: https://minikube.sigs.k8s.io/docs/start/
+Download Minikube for Windows
+
+Step 2: Install Minikube
+Double-click the downloaded .exe file and complete the installation.
+Keep all default options.
+
+Step 3: Check if Minikube is installed
+Open Command Prompt or PowerShell and run:
+minikube version
+
+Step 4: Start Minikube
+Run this command:
+minikube start --driver=docker
+
+Wait until you see: Done! kubectl is now configured to use "minikube" cluster
+
+Step 5: Check Kubernetes is ready
+Run:
+kubectl get nodes
+kubectl cluster-info
+
+If STATUS shows Ready, your Kubernetes is ready.
+
+Step 6: Check Docker images are available
+Make sure your images are pushed to Docker Hub:
+harolddocker1/python-ml
+harolddocker1/java-backend
+harolddocker1/react-frontend
+
+
+PART 2: DEPLOYMENT.YAML FILE
+-----------------------------
+Step 7: Create a file named deployment.yaml
+Copy the full code below and save it as deployment.yaml
+
+Step 8: Apply the file to Kubernetes
+Run:
+kubectl apply -f deployment.yaml
+
+Step 9: Check pods are running
+Run:
+kubectl get pods
+kubectl get deployments
+kubectl get services
+
+All pods should show STATUS: Running
+
+Step 10: Check logs if needed
+Run:
+kubectl logs -l app=python-ml
+kubectl logs -l app=java-backend
+kubectl logs -l app=react-frontend
+
+
+================================================
+DEPLOYMENT.YAML CODE - COPY FROM BELOW
+================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-ml-deployment
+  labels:
+    app: python-ml
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: python-ml
+  template:
+    metadata:
+      labels:
+        app: python-ml
+    spec:
+      containers:
+        - name: python-ml
+          image: harolddocker1/python-ml:latest
+          ports:
+            - containerPort: 5000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: python-ml-service
+spec:
+  selector:
+    app: python-ml
+  ports:
+    - protocol: TCP
+      port: 5000
+      targetPort: 5000
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-backend-deployment
+  labels:
+    app: java-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-backend
+  template:
+    metadata:
+      labels:
+        app: java-backend
+    spec:
+      containers:
+        - name: java-backend
+          image: harolddocker1/java-backend:latest
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: java-backend-service
+spec:
+  selector:
+    app: java-backend
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: react-frontend-deployment
+  labels:
+    app: react-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: react-frontend
+  template:
+    metadata:
+      labels:
+        app: react-frontend
+    spec:
+      containers:
+        - name: react-frontend
+          image: harolddocker1/react-frontend:latest
+          ports:
+            - containerPort: 3000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: react-frontend-service
+spec:
+  selector:
+    app: react-frontend
+  ports:
+    - protocol: TCP
+      port: 3000
+      targetPort: 3000
+  type: NodePort
+
+
+================================================
+PART 3: ACCESS YOUR APP
+------------------------------------------------
+Step 11: Get Minikube URL for frontend
+Run:
+minikube service react-frontend-service --url
+
+Open that URL in browser to see your React frontend.
+
+Step 12: To stop Minikube
+Run:
+minikube stop
+
+Step 13: To start again later
+Run:
+minikube start
+kubectl apply -f deployment.yaml
