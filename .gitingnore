@@ -1,0 +1,127 @@
+.gitignore
+
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+ 
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv/
+ 
+# Jupyter
+.ipynb_checkpoints/
+ 
+# Logs
+*.log
+logs/
+ 
+# Environment Variables
+.env
+.env.*
+ 
+# VS Code
+.vscode/
+ 
+# IntelliJ
+.idea/
+ 
+# OS Files
+.DS_Store
+Thumbs.db
+ 
+# Build
+build/
+dist/
+*.egg-info/
+ 
+# Python Cache
+.pytest_cache/
+.mypy_cache/
+ 
+# Node Modules
+node_modules/
+ 
+# React Build
+react-frontend/build/
+ 
+# Docker
+*.tar
+ 
+# Kubernetes Temp
+*.tmp
+ 
+# Minikube Binary
+minikube-linux-amd64
+ 
+# Model Files
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+ 
+# LangChain Chroma DB
+chroma_db/
+vector_db/
+ 
+# Coverage
+.coverage
+htmlcov/
+Create file
+
+
+cd /home/devops/Desktop/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
+ 
+nano .gitignore
+Paste the content above and save.
+
+Check ignored files
+
+
+git status
+Files like:
+
+
+
+venv/
+minikube-linux-amd64
+__pycache__/
+should disappear from Git tracking.
+
+If already committed previously
+Run:
+
+
+
+git rm -r --cached venv
+git rm --cached minikube-linux-amd64
+git add .
+git commit -m "Add .gitignore"
+ 
+Check repository size
+Before push:
+
+
+
+du -sh .
+Check Git tracked size:
+
+
+
+git count-objects -vH
+Then push:
+
+
+
+git push origin main
+For your AI/ML + React + FastAPI + Java + Kubernetes project, this .gitignore will usually reduce the repository size by hundreds of MB to several GB, especially by excluding venv/, model files, ChromaDB data, and binaries.
+
+
+
+
+
