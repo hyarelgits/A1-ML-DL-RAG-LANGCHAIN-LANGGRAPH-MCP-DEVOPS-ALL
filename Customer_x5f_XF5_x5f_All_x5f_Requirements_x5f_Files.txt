@@ -188,6 +188,58 @@ Then create package.json in react-frontend
 Then create 3 Dockerfiles
 Then build 3 images
 
+====
+
+File name: .dockerignore
+File location: python-ml-service/.dockerignore
+Note: File name starts with a dot. Keep dot at start.
+
+venv
+__pycache__
+*.pyc
+*.pyo
+.git
+.gitignore
+chroma_db
+*.log
+*.csv
+.DS_Store
+.vscode
+.idea
+node_modules
+
+STEP 2 - JAVA DOCKERIGNORE
+File name: .dockerignore
+File location: java-backend/.dockerignore
+
+target
+.git
+.gitignore
+*.log
+*.class
+.DS_Store
+.vscode
+.idea
+*.iml
+mvnw
+mvnw.cmd
+
+STEP 3 - REACT DOCKERIGNORE
+File name: .dockerignore
+File location: react-frontend/.dockerignore
+
+node_modules
+build
+.git
+.gitignore
+*.log
+.DS_Store
+.vscode
+.idea
+coverage
+
+
+======
 STEP 5 - BUILD COMMANDS AFTER REQUIREMENT FILES ARE READY
 Run from customer-microservices folder:
 
