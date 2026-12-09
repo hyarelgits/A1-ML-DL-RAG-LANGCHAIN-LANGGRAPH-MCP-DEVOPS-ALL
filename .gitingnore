@@ -73,8 +73,50 @@ vector_db/
 .coverage
 htmlcov/
 Create file
+========
 
+tep 2: Add it to .gitignore
+echo "minikube-linux-amd64" >> .gitignore
+Step 3: Remove it from Git tracking
 
+Run:
+
+git rm --cached minikube-linux-amd64
+
+If Git says it is staged, that's okay.
+
+Step 4: Commit the change
+git add .gitignore
+git commit -m "Remove minikube binary from repository"
+Step 5: Try push again
+git push origin main
+If push STILL fails
+
+The file is already present in previous commits. Check:
+
+git log --stat --all -- minikube-linux-amd64
+
+If it appears in history, remove it from Git history:
+
+git filter-branch --force \
+  --index-filter 'git rm --cached --ignore-unmatch minikube-linux-amd64' \
+  --prune-empty \
+  --tag-name-filter cat \
+  -- --all
+
+Then:
+
+git push origin --force
+Easier method for your case
+
+Since this looks like a new project and only about 59 objects were pushed, the easiest solution is:
+
+rm -rf .git
+git init
+
+Create .gitignore first:
+
+==============
 cd /home/devops/Desktop/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
  
 nano .gitignore
