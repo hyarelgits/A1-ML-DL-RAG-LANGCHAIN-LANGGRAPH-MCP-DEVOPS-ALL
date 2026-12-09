@@ -1,0 +1,330 @@
+================================================================
+  JAVA BACKEND - COMPLETE GUIDE
+  Project: A1-ML-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
+  Service: java-backend | Port: 8080 | NodePort: 38080
+================================================================
+
+ARCHITECTURE
+------------
+React (3000) -> Java Backend (8080) -> Python-ML / FastAPI (8000)
+                                   -> Postgres (5432)
+                                   -> Python-ML (8000) for AI / RAG
+
+Java does: Auth, Validation, CRUD, Save to Postgres
+Java does NOT do: RAG / LangChain / LangGraph - it forwards to FastAPI
+
+================================================================
+STEP 1 - FULL java-backend.yaml FILE
+================================================================
+Save this file as: java-backend.yaml
+
+--- START COPY FROM HERE ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-backend-deployment
+  labels:
+    app: java-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-backend
+  template:
+    metadata:
+      labels:
+        app: java-backend
+    spec:
+      containers:
+      - name: java-backend
+        image: hyareldocker1/java-backend:latest
+        ports:
+        - containerPort: 8080
+        env:
+        # 1. Connect to Postgres
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgres-service:5432/appdb
+        - name: SPRING_DATASOURCE_USERNAME
+          value: appuser
+        - name: SPRING_DATASOURCE_PASSWORD
+          value: changeme123
+        # 2. Connect to Python-ML / FastAPI
+        - name: AI_SERVICE_URL
+          value: http://python-ml-service:8000
+        # 3. Port inside container
+        - name: SERVER_PORT
+          value: "8080"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: java-backend-service
+spec:
+  selector:
+    app: java-backend
+  type: NodePort
+  ports:
+  - port: 8080
+    targetPort: 8080
+    nodePort: 38080
+--- END COPY ---
+
+NOTE:
+- Deployment on top, Service below - same pattern as python-ml.yaml
+- NodePort 38080 is for Windows browser. Python-ML was 38000, Java is 38080.
+- If your python-ml service name is different, check with: kubectl get svc
+  and change AI_SERVICE_URL accordingly. Common names:
+  python-ml-service, fastapi-service, python-ml
+
+================================================================
+STEP 2 - CREATE / REPLACE FILE IN UBUNTU VM
+================================================================
+cd ~/k8s   # or wherever your yaml files are
+nano java-backend.yaml
+
+In nano:
+  Ctrl + A  -> Select All
+  Delete    -> Clear old file
+  Paste the full YAML above
+  Ctrl + X -> Y -> Enter to Save
+
+Verify:
+  cat java-backend.yaml
+
+================================================================
+STEP 3 - APPLY TO KUBERNETES
+================================================================
+kubectl apply -f java-backend.yaml
+
+Check:
+kubectl get pods
+kubectl get svc
+kubectl get deploy
+
+Expected output:
+NAME                                  READY   STATUS    RESTARTS
+java-backend-deployment-xxx-yyy       1/1     Running   0
+
+NAME                    TYPE       PORT
+java-backend-service    NodePort   8080:38080/TCP
+
+If pod is NOT Running:
+kubectl describe pod -l app=java-backend
+kubectl logs -l app=java-backend --tail=50
+
+================================================================
+STEP 4 - JAVA CODE REQUIRED (IN YOUR JAVA PROJECT)
+================================================================
+
+4A. src/main/resources/application.properties
+--- START COPY ---
+server.port=8080
+spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres-service:5432/appdb}
+spring.datasource.username=${SPRING_DATASOURCE_USERNAME:appuser}
+spring.datasource.password=${SPRING_DATASOURCE_PASSWORD:changeme123}
+spring.datasource.driver-class-name=org.postgresql.Driver
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.format_sql=true
+
+# To talk to Python-ML / FastAPI
+ai.service.url=${AI_SERVICE_URL:http://python-ml-service:8000}
+
+# To enable /actuator/health for browser check
+management.endpoints.web.exposure.include=health,info
+management.endpoint.health.show-details=always
+--- END COPY ---
+
+4B. pom.xml - Required Dependencies
+--- START COPY ---
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <scope>runtime</scope>
+    </dependency>
+</dependencies>
+--- END COPY ---
+
+4C. ChatController.java - Bridge Java -> FastAPI
+Path: src/main/java/com/example/demo/controller/ChatController.java
+--- START COPY ---
+package com.example.demo.controller;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api")
+@CrossOrigin(origins = "*")
+public class ChatController {
+
+    @Value("${ai.service.url:http://python-ml-service:8000}")
+    private String aiServiceUrl;
+
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @GetMapping("/health")
+    public Map<String, String> health() {
+        return Map.of("status", "Java Backend is UP", "aiService", aiServiceUrl);
+    }
+
+    @PostMapping("/chat")
+    public ResponseEntity<String> chat(@RequestBody Map<String, String> body) {
+        // 1. Java does auth, validation, save to Postgres here (optional)
+        // 2. Forward to Python-ML / FastAPI for AI / RAG
+        String url = aiServiceUrl + "/chat";
+        return restTemplate.postForEntity(url, body, String.class);
+    }
+}
+--- END COPY ---
+
+4D. Main Application - DemoApplication.java
+--- START COPY ---
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class DemoApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class, args);
+    }
+}
+--- END COPY ---
+
+4E. Dockerfile - For Java Backend Image
+--- START COPY ---
+FROM openjdk:17-jdk-slim
+WORKDIR /app
+COPY target/*.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
+--- END COPY ---
+
+Build + Push (run in Java project folder):
+  mvn clean package -DskipTests
+  docker build -t hyareldocker1/java-backend:latest .
+  docker push hyareldocker1/java-backend:latest
+  kubectl rollout restart deploy/java-backend-deployment
+
+================================================================
+STEP 5 - VALIDATE IN BROWSER (SAME AS PYTHON-ML)
+================================================================
+
+METHOD A - PORT-FORWARD (Easiest inside VM)
+Keep this terminal OPEN, do not close it:
+  kubectl port-forward svc/java-backend-service 8080:8080
+
+Then open in Edge / Chrome (NOT Internet Explorer - it is dead):
+  http://localhost:8080/actuator/health
+  http://localhost:8080/api/health
+  http://localhost:8080/swagger-ui.html
+
+METHOD B - FROM WINDOWS HOST (Minikube)
+In VM terminal:
+  minikube ip
+  # Example: 192.168.49.2
+  minikube service java-backend-service --url
+
+Open in Windows Edge / Chrome:
+  http://192.168.49.2:38080/actuator/health
+  http://192.168.49.2:38080/api/health
+
+METHOD C - QUICK TEST WITHOUT BROWSER (In VM terminal)
+  curl http://localhost:8080/actuator/health
+  kubectl exec -it deploy/java-backend-deployment -- curl http://localhost:8080/actuator/health
+
+SUCCESS = You see:
+  {"status":"UP"}
+  or
+  {"status":"Java Backend is UP","aiService":"http://python-ml-service:8000"}
+
+If you see 404 on /actuator/health:
+  -> It means Java is running but actuator dependency missing.
+  -> Add spring-boot-starter-actuator in pom.xml (Step 4B) and rebuild.
+
+================================================================
+STEP 6 - TEST FULL FLOW: REACT -> JAVA -> PYTHON-ML
+================================================================
+In VM terminal:
+  curl -X POST http://localhost:8080/api/chat \
+    -H "Content-Type: application/json" \
+    -d '{"query":"What is LangGraph?","user_id":"user1"}'
+
+Expected: JSON answer coming from Python-ML / FastAPI via Java.
+
+In React, call Java (NOT FastAPI directly):
+  // src/App.js
+  const res = await fetch("http://localhost:8080/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: "What is LangGraph?", userId: "user1" })
+  });
+  const data = await res.json();
+  console.log(data);
+
+================================================================
+STEP 7 - ALL 4 SERVICES - PORT CHEAT SHEET
+================================================================
+Service              ClusterIP Port   NodePort   Browser URL (Minikube)
+-------------------  --------------   --------   ------------------------
+postgres-service     5432             -          NOT in browser, only via kubectl
+python-ml-service    8000             38000      http://<minikube-ip>:38000/docs
+java-backend-service 8080             38080      http://<minikube-ip>:38080/actuator/health
+react-service        80               38090      http://<minikube-ip>:38090/
+
+Get Minikube IP:
+  minikube ip
+
+================================================================
+TROUBLESHOOTING
+================================================================
+1. Pod CrashLoopBackOff / ImagePullBackOff
+   kubectl logs -l app=java-backend --tail=100
+   kubectl describe pod -l app=java-backend
+
+2. Connection to postgres-service refused
+   -> Check Postgres pod is Running
+   -> Check username/password matches postgres.yaml
+   -> kubectl get svc postgres-service
+
+3. Connection to python-ml-service refused / 404
+   -> Check python-ml pod is Running
+   -> Check service name: kubectl get svc
+   -> If your service is named fastapi-service, change AI_SERVICE_URL to http://fastapi-service:8000
+
+4. Port already in use on localhost:8080
+   -> Kill old port-forward: Ctrl + C in that terminal
+   -> Or use different local port: kubectl port-forward svc/java-backend-service 8081:8080
+      Then open http://localhost:8081/actuator/health
+
+5. After code change, pod not updating
+   -> Do NOT use :latest without restart:
+      kubectl rollout restart deploy/java-backend-deployment
+      kubectl rollout status deploy/java-backend-deployment
+   -> Better: use version tag :v1, :v2 in YAML and Docker build
+
+6. Want to delete and start fresh:
+   kubectl delete -f java-backend.yaml
+   kubectl apply -f java-backend.yaml
+
+================================================================
+END OF FILE
+================================================================
