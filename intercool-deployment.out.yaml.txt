@@ -1,0 +1,88 @@
+# intercool - deployment.out.yaml
+# FIXED VERSION - Ready to apply
+# Changes are listed at the bottom of this file
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intercool-deployment
+  labels:
+    app: intercool
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: intercool
+  template:
+    metadata:
+      labels:
+        app: intercool
+    spec:
+      containers:
+      - name: intercool
+        image: hyarelsonawane/customer-python:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_HOST
+          value: "postgres-service"
+        - name: DB_NAME
+          value: "customer_db"
+        - name: DB_USER
+          value: "postgres"
+        - name: DB_PASSWORD
+          value: "postgres123"
+        - name: PYTHON_ML_URL
+          value: "http://python-service:8000"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intercool-service
+  labels:
+    app: intercool
+spec:
+  type: ClusterIP
+  selector:
+    app: intercool
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+
+---
+# ================= CHANGES MADE =================
+# 1. image: CHANGED from hyareldocker1/python-ml:latest
+#    TO hyarelsonawane/customer-python:v1
+#    Reason: Old image name was wrong, K8s was pulling old image.
+#
+# 2. imagePullPolicy: ADDED IfNotPresent
+#    Reason: Stops K8s pulling :latest every time.
+#
+# 3. env: ADDED DB_HOST, DB_NAME, DB_USER, DB_PASSWORD
+#    DB_HOST = postgres-service (NOT localhost)
+#    Reason: Without this, Python tried localhost and crashed -> CrashLoopBackOff
+#
+# 4. env: ADDED PYTHON_ML_URL = http://python-service:8000
+#    Reason: So intercool can talk to python-ml service inside cluster.
+#
+# 5. resources: ADDED requests/limits
+#    Reason: Prevents pod getting killed for using too much memory/CPU.
+#
+# 6. Service: ADDED intercool-service ClusterIP on 8000
+#    Reason: Other pods (Java/React) can reach intercool by name.
+#
+# ================= HOW TO APPLY =================
+# kubectl apply -f intercool-deployment.out.yaml
+# kubectl get pods -w
+# kubectl logs -f deployment/intercool-deployment
+# kubectl get svc intercool-service
