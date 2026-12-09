@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- pom.xml - Maven - List of Java libraries - Like package.json in React, requirements in Python -->
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.customer</groupId> <!-- groupId = Company / Project group - com.customer -->
+  <artifactId>customer-backend</artifactId> <!-- artifactId = Project name - customer-backend -->
+  <version>0.0.1-SNAPSHOT</version> <!-- version -->
+  <name>customer-backend</name> <!-- name -->
+  <properties>
+    <java.version>21</java.version> <!-- java.version = Java 21 - Same as you installed -->
+    <spring-boot.version>3.2.0</spring-boot.version> <!-- spring-boot.version = Spring Boot 3.2.0 - Latest stable for Java 21 -->
+  </properties>
+  <parent>
+    <groupId>org.springframework.boot</groupId> <!-- parent = Spring Boot parent - Gives default configs -->
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.2.0</version>
+  </parent>
+  <dependencies>
+    <!-- spring-boot-starter-web - To make REST API - Like FastAPI in Python - For @RestController, @GetMapping -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- spring-boot-starter-data-jpa - To connect Java to PostgreSQL - Like psycopg2 in Python - For @Entity, JpaRepository -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <!-- postgresql - PostgreSQL driver - Java driver to talk to PostgreSQL - Like psycopg2 driver -->
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- spring-boot-starter-validation - For @Valid, @NotNull - Like Pydantic in Python - Check input -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <!-- jackson-databind - To convert Java object to JSON - Like json in Python - For React to understand -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <!-- spring-boot-maven-plugin - To run: mvn spring-boot:run - Like uvicorn in Python -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

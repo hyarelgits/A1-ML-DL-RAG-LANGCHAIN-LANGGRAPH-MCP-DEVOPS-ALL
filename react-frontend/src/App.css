@@ -1,0 +1,117 @@
+/* App.css - CSS - Cascading Style Sheets - How App Looks - Colour, Size, Shape, Position */
+/* React decides WHAT to show, CSS decides HOW it looks - If you remove CSS, App still works but looks ugly white - If you remove React, App looks beautiful but does nothing on click */
+.main-container { /* .main-container = Class for main div in App.js - className="main-container" */
+  padding: 20px; /* padding = Space inside box - 20px all sides */
+  font-family: Arial, sans-serif; /* font-family = Font - Arial */
+  background: #ffffff; /* background = White */
+  max-width: 1000px; /* max-width = Max width 1000px - So on big screen, content stays centre, not too wide */
+  margin: 0 auto; /* margin 0 auto = Centre the box - Top 0, Left/Right auto = Centre */
+}
+.main-title { /* .main-title = Class for h1 */
+  color: #1F4E78; /* color = Dark blue - Heading colour */
+  text-align: center; /* text-align centre = Heading in centre */
+  font-size: 28px; /* font-size = 28px - Big heading */
+}
+.subtitle { /* .subtitle = Class for subtitle p */
+  color: #595959; /* color = Grey */
+  text-align: center; /* centre */
+  font-size: 14px; /* font-size 14px - Small */
+}
+.flow-box { /* .flow-box = Class for flow p - Shows Microservices flow */
+  background: #DDEBF7; /* background = Light blue */
+  padding: 12px; /* padding 12px */
+  border-radius: 8px; /* border-radius = Round corner 8px */
+  text-align: center; /* centre */
+  font-weight: bold; /* font-weight bold = Bold text */
+}
+.form-card { /* .form-card = Class for form div - Light grey box */
+  background: #eef2f7; /* background = Light grey */
+  padding: 15px; /* padding 15px */
+  border-radius: 10px; /* border-radius 10px - Round corner */
+  margin-top: 15px; /* margin-top = Space above */
+}
+.input-box { /* .input-box = Class for input boxes - Age, Spend, Visits, Tenure */
+  padding: 8px; /* padding 8px - Space inside input */
+  border: 1px solid #BFBFBF; /* border = 1px grey border */
+  border-radius: 5px; /* border-radius 5px - Slight round */
+  margin-left: 8px; /* margin-left = Space left of input */
+  width: 120px; /* width 120px - Input width */
+}
+.predict-btn { /* .predict-btn = Class for Predict button - Dark blue button */
+  padding: 10px 20px; /* padding 10px top/bottom, 20px left/right - Button size */
+  background: #1F4E78; /* background = Dark blue - Same as heading */
+  color: white; /* color = White text */
+  border: none; /* border none = No border */
+  border-radius: 5px; /* border-radius 5px - Round corner */
+  cursor: pointer; /* cursor pointer = When mouse hovers, show hand cursor - Tells user this is clickable */
+  font-size: 15px; /* font-size 15px */
+}
+.predict-btn:hover { /* .predict-btn:hover = When mouse hovers on button - CSS hover effect - No React needed for hover */
+  background: #2E75B6; /* background = Lighter blue on hover - Button changes colour on hover - Beautiful */
+}
+.result-box-green { /* .result-box-green = Class for High Value result - Green box */
+  background: #E2EFDA; /* background = Light green - High Value = Green = Good */
+  padding: 15px; /* padding */
+  margin-top: 15px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #A9D08E; /* border = Green border */
+}
+.result-box-orange { /* .result-box-orange = Class for Normal result - Orange box */
+  background: #FCE4D6; /* background = Light orange - Normal = Orange */
+  padding: 15px; /* padding */
+  margin-top: 15px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #F4B084; /* border = Orange border */
+}
+.graph-outer { /* .graph-outer = Class for outer graph bar - Grey bar */
+  background: #ddd; /* background = Grey */
+  height: 20px; /* height 20px */
+  width: 300px; /* width 300px - Fixed width */
+  border-radius: 5px; /* round corner */
+}
+.graph-inner { /* .graph-inner = Class for inner graph bar - Blue bar - Width is set by React style={{width: ...}} - CSS gives colour + height, React gives width */
+  background: #1F4E78; /* background = Dark blue */
+  height: 20px; /* height 20px - Same as outer */
+  border-radius: 5px; /* round corner */
+}
+.rag-input { /* .rag-input = Class for RAG question input - Wide input */
+  width: 500px; /* width 500px - Wide */
+  padding: 10px; /* padding 10px */
+  border: 1px solid #BFBFBF; /* border grey */
+  border-radius: 5px; /* round corner */
+}
+.rag-btn { /* .rag-btn = Class for Ask RAG button - Green button */
+  padding: 10px 20px; /* padding */
+  background: #548235; /* background = Green - RAG = Green, Predict = Blue - Different colour to differentiate */
+  color: white; /* white text */
+  border: none; /* no border */
+  border-radius: 5px; /* round corner */
+  margin-left: 10px; /* margin-left 10px - Space between input and button */
+  cursor: pointer; /* hand cursor */
+}
+.rag-answer-box { /* .rag-answer-box = Class for RAG answer - Light yellow box */
+  background: #FFF2CC; /* background = Light yellow - RAG = Yellow */
+  padding: 15px; /* padding */
+  margin-top: 10px; /* margin-top */
+  border-radius: 10px; /* round corner */
+  border: 1px solid #FFD966; /* border = Yellow border */
+}
+.data-table { /* .data-table = Class for tables - Customers + History */
+  border-collapse: collapse; /* border-collapse = Single border, not double */
+  width: 100%; /* width 100% - Full width */
+  margin-top: 10px; /* margin-top */
+}
+.data-table th { /* .data-table th = Table header - Age, Spend, etc. */
+  background: #1F4E78; /* background = Dark blue - Header dark blue */
+  color: white; /* color = White text */
+  padding: 8px; /* padding */
+  text-align: left; /* text-align left */
+}
+.data-table td { /* .data-table td = Table cell - Data */
+  border: 1px solid #BFBFBF; /* border = Grey border */
+  padding: 8px; /* padding */
+}
+.data-table tr:nth-child(even) { /* tr:nth-child(even) = Every even row - 2nd, 4th, 6th row - CSS pseudo - No React needed */
+  background: #F2F2F2; /* background = Light grey for even rows - Zebra pattern - Easy to read table */
+}
+

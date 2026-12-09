@@ -1,0 +1,22 @@
+artifact_path: /home/devops/Desktop/A1-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL/python-ml-service/mlruns/1/models/m-df1069fc2b424a7abe5bf198f97c7092/artifacts
+flavors:
+  python_function:
+    data: model.ubj
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.xgboost
+    python_version: 3.10.12
+  xgboost:
+    code: null
+    data: model.ubj
+    model_class: xgboost.sklearn.XGBClassifier
+    model_format: ubj
+    xgb_version: 3.2.0
+mlflow_version: 3.18.0
+model_id: m-df1069fc2b424a7abe5bf198f97c7092
+model_size_bytes: 94028
+model_uuid: m-df1069fc2b424a7abe5bf198f97c7092
+prompts: null
+run_id: 421cbef2e8c84611b23239ad90a1dacc
+utc_time_created: '2026-12-08 12:01:56.977013'

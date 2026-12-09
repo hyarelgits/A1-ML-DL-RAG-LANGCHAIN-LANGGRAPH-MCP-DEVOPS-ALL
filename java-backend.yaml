@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-backend-deployment
+  labels:
+    app: java-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: java-backend
+  template:
+    metadata:
+      labels:
+        app: java-backend
+    spec:
+      containers:
+      - name: java-backend
+        image: hyareldocker1/java-backend:latest
+        ports:
+        - containerPort: 8080
+        env:
+        # 1. Connect to Postgres
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgres-service:5432/appdb
+        - name: SPRING_DATASOURCE_USERNAME
+          value: appuser
+        - name: SPRING_DATASOURCE_PASSWORD
+          value: changeme123
+        # 2. Connect to Python-ML / FastAPI
+        - name: AI_SERVICE_URL
+          value: http://python-ml-service:8000
+        # 3. Port inside container
+        - name: SERVER_PORT
+          value: "8080"

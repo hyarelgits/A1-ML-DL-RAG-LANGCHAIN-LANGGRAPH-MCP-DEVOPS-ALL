@@ -1,0 +1,3 @@
+Customer: Amit, Age 35, City Pune, Monthly Spend 2500, Visits 8, Tenure 18 months, Type High Value Customer.
+  Point of view: High spend, high visits, long tenure, loyal, expects premium service, VIP support.
+  Recommendation: Give VIP support, premium plan, early access to new offers, personal manager.
