@@ -1,0 +1,85 @@
+Postgres SQL Plus Docker File Plus Docker Ignore
+
+STEP 1 - CREATE FOLDER
+Folder name: postgres-service
+Create this folder inside customer-microservices folder.
+
+STEP 2 - CREATE DOCKER FILE
+File name: Dockerfile
+File location: postgres-service/Dockerfile
+File name is Dockerfile, capital D, no extension.
+
+FROM postgres:15
+ENV POSTGRES_USER=postgres
+ENV POSTGRES_PASSWORD=postgres123
+ENV POSTGRES_DB=customer_db
+EXPOSE 5432
+
+STEP 3 - CREATE DOCKER IGNORE FILE
+File name: .dockerignore
+File location: postgres-service/.dockerignore
+File name starts with a dot, small letters.
+
+.git
+.gitignore
+*.log
+.DS_Store
+.vscode
+.idea
+data
+
+STEP 4 - CHECK FILES
+Run this command from customer-microservices folder:
+
+ls postgres-service/
+
+You must see 2 files:
+Dockerfile
+.dockerignore
+
+STEP 5 - BUILD POSTGRES DOCKER IMAGE
+Run this command from customer-microservices folder:
+
+docker build -t hyarelsonawane/customer-postgres:v1 ./postgres-service
+
+STEP 6 - CHECK IMAGE
+Run this command:
+
+docker images
+
+You must see:
+hyarelsonawane/customer-postgres:v1
+
+STEP 7 - PUSH IMAGE TO DOCKER HUB
+Run this command:
+
+docker push hyarelsonawane/customer-postgres:v1
+
+STEP 8 - USE IMAGE IN KUBERNETES
+In postgres Deployment file, use same image name:
+
+image: hyarelsonawane/customer-postgres:v1
+
+STEP 9 - RUN CONTAINER WITH DOCKER COMPOSE
+In docker-compose.yml, postgres service:
+
+postgres:
+  image: hyarelsonawane/customer-postgres:v1
+  container_name: customer_postgres
+  environment:
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres123
+    POSTGRES_DB: customer_db
+  ports:
+    - "5432:5432"
+
+STEP 10 - RUN AND CHECK
+Run this command:
+
+docker compose up -d
+docker ps
+
+You must see:
+customer_postgres
+
+END
