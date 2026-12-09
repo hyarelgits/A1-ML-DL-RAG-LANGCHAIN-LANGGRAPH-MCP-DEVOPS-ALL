@@ -1,0 +1,205 @@
+CUSTOMER XF5 - ALL REQUIREMENT FILES - PYTHON + JAVA + REACT
+Copy each file to its folder. No extra text inside files.
+
+FOLDER STRUCTURE
+
+customer-microservices
+  python-ml-service
+    Dockerfile
+    requirements.txt
+    app_ml.py
+  java-backend
+    Dockerfile
+    pom.xml
+    src
+  react-frontend
+    Dockerfile
+    package.json
+    src
+
+STEP 1 - PYTHON REQUIREMENT FILE
+File name: requirements.txt
+File location: python-ml-service/requirements.txt
+This file is used by Python Dockerfile.
+
+fastapi
+uvicorn
+pandas
+polars
+numpy
+scikit-learn
+xgboost
+lightgbm
+catboost
+optuna
+shap
+mlflow
+joblib
+psycopg2-binary
+chromadb
+langchain
+langchain-community
+langgraph
+sentence-transformers
+pydantic
+python-multipart
+requests
+python-dotenv
+
+PYTHON DOCKERFILE USES THIS FILE LIKE THIS
+File name: Dockerfile
+File location: python-ml-service/Dockerfile
+
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 8000
+CMD ["uvicorn", "app_ml:app", "--host", "0.0.0.0", "--port", "8000"]
+
+STEP 2 - JAVA REQUIREMENT FILE
+File name: pom.xml
+File location: java-backend/pom.xml
+For Java, pom.xml is the requirement file. It tells Maven which libraries to download.
+This file is used by Java Dockerfile.
+
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.2.0</version>
+    <relativePath/>
+  </parent>
+  <groupId>com.customer</groupId>
+  <artifactId>customer-backend</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <name>customer-backend</name>
+  <description>Customer Value Predictor Backend</description>
+  <properties>
+    <java.version>21</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+JAVA DOCKERFILE USES THIS FILE LIKE THIS
+File name: Dockerfile
+File location: java-backend/Dockerfile
+
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY src ./src
+RUN mvn package -DskipTests
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
+CMD ["java", "-jar", "app.jar"]
+
+STEP 3 - REACT REQUIREMENT FILE
+File name: package.json
+File location: react-frontend/package.json
+For React, package.json is the requirement file. It tells npm which libraries to download.
+This file is used by React Dockerfile.
+
+{
+  "name": "react-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "axios": "1.6.0",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "react-scripts": "5.0.1",
+    "web-vitals": "2.1.4"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}
+
+REACT DOCKERFILE USES THIS FILE LIKE THIS
+File name: Dockerfile
+File location: react-frontend/Dockerfile
+
+FROM node:20
+WORKDIR /app
+COPY package.json .
+RUN npm install
+COPY . .
+EXPOSE 3000
+CMD ["npm", "start"]
+
+STEP 4 - CORRECT ORDER TO CREATE FILES
+First create requirements.txt in python-ml-service
+Then create pom.xml in java-backend
+Then create package.json in react-frontend
+Then create 3 Dockerfiles
+Then build 3 images
+
+STEP 5 - BUILD COMMANDS AFTER REQUIREMENT FILES ARE READY
+Run from customer-microservices folder:
+
+docker build -t hyarelsonawane/customer-python:v1 ./python-ml-service
+docker build -t hyarelsonawane/customer-java:v1 ./java-backend
+docker build -t hyarelsonawane/customer-react:v1 ./react-frontend
+docker images
+
+STEP 6 - CHECK
+If requirements.txt is missing, Python image will build but uvicorn will fail.
+If pom.xml is missing, Java image will fail at mvn package.
+If package.json is missing, React image will fail at npm install.
+So create all 3 requirement files first, then build.
+
+END
