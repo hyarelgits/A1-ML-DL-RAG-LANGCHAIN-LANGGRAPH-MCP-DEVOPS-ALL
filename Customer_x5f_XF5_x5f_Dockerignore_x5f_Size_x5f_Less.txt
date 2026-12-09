@@ -1,0 +1,142 @@
+CUSTOMER XF5 - DOCKERIGNORE - IMAGE SIZE LESS
+Copy each file to its folder. No extra text inside files.
+
+WHY DOCKERIGNORE
+Without dockerignore, Docker copies venv, node_modules, git, pycache into image.
+Image becomes 1 GB to 2 GB. Build becomes slow.
+With dockerignore, Docker skips those big folders.
+Image becomes small and build becomes fast.
+
+FOLDER STRUCTURE
+
+customer-microservices
+  python-ml-service
+    Dockerfile
+    .dockerignore
+    requirements.txt
+  java-backend
+    Dockerfile
+    .dockerignore
+    pom.xml
+  react-frontend
+    Dockerfile
+    .dockerignore
+    package.json
+  docker-compose.yml
+
+STEP 1 - PYTHON DOCKERIGNORE
+File name: .dockerignore
+File location: python-ml-service/.dockerignore
+Note: File name starts with a dot. Keep dot at start.
+
+venv
+__pycache__
+*.pyc
+*.pyo
+.git
+.gitignore
+chroma_db
+*.log
+*.csv
+.DS_Store
+.vscode
+.idea
+node_modules
+
+STEP 2 - JAVA DOCKERIGNORE
+File name: .dockerignore
+File location: java-backend/.dockerignore
+
+target
+.git
+.gitignore
+*.log
+*.class
+.DS_Store
+.vscode
+.idea
+*.iml
+mvnw
+mvnw.cmd
+
+STEP 3 - REACT DOCKERIGNORE
+File name: .dockerignore
+File location: react-frontend/.dockerignore
+
+node_modules
+build
+.git
+.gitignore
+*.log
+.DS_Store
+.vscode
+.idea
+coverage
+
+STEP 4 - PYTHON DOCKERFILE FOR SMALL IMAGE
+File name: Dockerfile
+File location: python-ml-service/Dockerfile
+This Dockerfile already uses slim and no cache, so image stays small.
+
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 8000
+CMD ["uvicorn", "app_ml:app", "--host", "0.0.0.0", "--port", "8000"]
+
+STEP 5 - JAVA DOCKERFILE FOR SMALL IMAGE
+File name: Dockerfile
+File location: java-backend/Dockerfile
+This Dockerfile uses 2 stages. First stage builds, second stage only runs. Maven stays in first stage only, it does not go into final image. Final image stays small.
+
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY src ./src
+RUN mvn package -DskipTests
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
+CMD ["java", "-jar", "app.jar"]
+
+STEP 6 - REACT DOCKERFILE FOR SMALL IMAGE
+File name: Dockerfile
+File location: react-frontend/Dockerfile
+
+FROM node:20-slim
+WORKDIR /app
+COPY package.json .
+RUN npm install --omit=dev
+COPY . .
+EXPOSE 3000
+CMD ["npm", "start"]
+
+STEP 7 - BUILD AGAIN AFTER ADDING DOCKERIGNORE
+Run from customer-microservices folder:
+
+docker build -t hyarelsonawane/customer-python:v1 ./python-ml-service
+docker build -t hyarelsonawane/customer-java:v1 ./java-backend
+docker build -t hyarelsonawane/customer-react:v1 ./react-frontend
+
+STEP 8 - CHECK IMAGE SIZE
+Run this command:
+
+docker images
+
+Before dockerignore, Python image was big because venv was copied.
+After dockerignore, Python image will be small.
+Java image will be small because only jar is copied, not full source and not Maven.
+React image will be small because node_modules is ignored.
+
+STEP 9 - MORE TIPS FOR SMALL IMAGE
+Use slim image always. python:3.11-slim is small. node:20-slim is small.
+Use no cache in pip install. Already used in Python Dockerfile.
+Use omit dev in npm install. Already used in React Dockerfile.
+Use multi stage in Java. Already used.
+Do not copy venv, node_modules, target, build, git into image. Dockerignore already does this.
+Do not copy chroma_db into Python image. Dockerignore already skips it. If you need RAG, run rag_setup.py after container starts.
+
+END
