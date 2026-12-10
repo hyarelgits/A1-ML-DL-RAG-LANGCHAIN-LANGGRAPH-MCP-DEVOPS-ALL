@@ -1,0 +1,239 @@
+rm -rf customer-app/templates/tests
+rm -f customer-app/templates/NOTES.txt customer-app/templates/deployment.yaml customer-app/templates/service.yaml customer-app/templates/serviceaccount.yaml customer-app/templates/hpa.yaml customer-app/templates/ingress.yaml
+cat > customer-app/values.yaml << 'EOF'
+replicaCount: 1
+postgres:
+  image: hyareldocker1/postgres-ml
+  imagePullPolicy: IfNotPresent
+  port: 5432
+  user: postgres
+  password: postgres123
+  db: customer_db
+  storage: 5Gi
+  storageClassName: standard
+  serviceName: postgres-service
+  pvcName: postgres-pvc
+pythonMl:
+  image: hyareldocker1/python-ml
+  imagePullPolicy: IfNotPresent
+  port: 8000
+  serviceName: python-ml-service
+javaBackend:
+  image: hyareldocker1/java-backend:latest
+  imagePullPolicy: IfNotPresent
+  port: 8080
+  serviceName: java-backend-service
+reactFrontend:
+  image: hyareldocker1/react-frontend:latest
+  imagePullPolicy: IfNotPresent
+  port: 3000
+  nodePort: 30300
+  serviceName: react-frontend-service
+EOF
+cat > customer-app/templates/postgres-pvc.yaml << 'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.postgres.pvcName }}
+  labels:
+    app: postgres
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.postgres.storage }}
+  storageClassName: {{ .Values.postgres.storageClassName }}
+EOF
+cat > customer-app/templates/postgres-deployment.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-deployment
+  labels:
+    app: postgres
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: {{ .Values.postgres.image }}
+        imagePullPolicy: {{ .Values.postgres.imagePullPolicy }}
+        ports:
+        - containerPort: {{ .Values.postgres.port }}
+        env:
+        - name: POSTGRES_USER
+          value: {{ .Values.postgres.user | quote }}
+        - name: POSTGRES_PASSWORD
+          value: {{ .Values.postgres.password | quote }}
+        - name: POSTGRES_DB
+          value: {{ .Values.postgres.db | quote }}
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
+      volumes:
+      - name: postgres-storage
+        persistentVolumeClaim:
+          claimName: {{ .Values.postgres.pvcName }}
+EOF
+cat > customer-app/templates/postgres-service.yaml << 'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.postgres.serviceName }}
+  labels:
+    app: postgres
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+  - port: {{ .Values.postgres.port }}
+    targetPort: {{ .Values.postgres.port }}
+EOF
+cat > customer-app/templates/python-ml-deployment.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-ml-deployment
+  labels:
+    app: python-ml
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: python-ml
+  template:
+    metadata:
+      labels:
+        app: python-ml
+    spec:
+      containers:
+      - name: python-ml
+        image: {{ .Values.pythonMl.image }}
+        imagePullPolicy: {{ .Values.pythonMl.imagePullPolicy }}
+        ports:
+        - containerPort: {{ .Values.pythonMl.port }}
+        env:
+        - name: DB_HOST
+          value: {{ .Values.postgres.serviceName }}
+        - name: DB_USER
+          value: {{ .Values.postgres.user | quote }}
+        - name: DB_PASSWORD
+          value: {{ .Values.postgres.password | quote }}
+        - name: DB_NAME
+          value: {{ .Values.postgres.db | quote }}
+EOF
+cat > customer-app/templates/python-ml-service.yaml << 'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.pythonMl.serviceName }}
+  labels:
+    app: python-ml
+spec:
+  type: ClusterIP
+  selector:
+    app: python-ml
+  ports:
+  - port: {{ .Values.pythonMl.port }}
+    targetPort: {{ .Values.pythonMl.port }}
+EOF
+cat > customer-app/templates/java-backend-deployment.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-backend-deployment
+  labels:
+    app: java-backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: java-backend
+  template:
+    metadata:
+      labels:
+        app: java-backend
+    spec:
+      containers:
+      - name: java-backend
+        image: {{ .Values.javaBackend.image }}
+        imagePullPolicy: {{ .Values.javaBackend.imagePullPolicy }}
+        ports:
+        - containerPort: {{ .Values.javaBackend.port }}
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:postgresql://{{ .Values.postgres.serviceName }}:{{ .Values.postgres.port }}/{{ .Values.postgres.db }}"
+        - name: SPRING_DATASOURCE_USERNAME
+          value: {{ .Values.postgres.user | quote }}
+        - name: SPRING_DATASOURCE_PASSWORD
+          value: {{ .Values.postgres.password | quote }}
+        - name: AI_SERVICE_URL
+          value: "http://{{ .Values.pythonMl.serviceName }}:{{ .Values.pythonMl.port }}"
+        - name: SERVER_PORT
+          value: {{ .Values.javaBackend.port | quote }}
+EOF
+cat > customer-app/templates/java-backend-service.yaml << 'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.javaBackend.serviceName }}
+  labels:
+    app: java-backend
+spec:
+  type: ClusterIP
+  selector:
+    app: java-backend
+  ports:
+  - port: {{ .Values.javaBackend.port }}
+    targetPort: {{ .Values.javaBackend.port }}
+EOF
+cat > customer-app/templates/react-frontend-deployment.yaml << 'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: react-frontend-deployment
+  labels:
+    app: react-frontend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: react-frontend
+  template:
+    metadata:
+      labels:
+        app: react-frontend
+    spec:
+      containers:
+      - name: react-frontend
+        image: {{ .Values.reactFrontend.image }}
+        imagePullPolicy: {{ .Values.reactFrontend.imagePullPolicy }}
+        ports:
+        - containerPort: {{ .Values.reactFrontend.port }}
+EOF
+cat > customer-app/templates/react-frontend-service.yaml << 'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.reactFrontend.serviceName }}
+  labels:
+    app: react-frontend
+spec:
+  type: NodePort
+  selector:
+    app: react-frontend
+  ports:
+  - port: {{ .Values.reactFrontend.port }}
+    targetPort: {{ .Values.reactFrontend.port }}
+    nodePort: {{ .Values.reactFrontend.nodePort }}
+EOF
+helm lint ./customer-app
