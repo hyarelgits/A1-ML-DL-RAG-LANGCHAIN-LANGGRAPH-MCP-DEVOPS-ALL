@@ -237,3 +237,31 @@ spec:
     nodePort: {{ .Values.reactFrontend.nodePort }}
 EOF
 helm lint ./customer-app
+
+
+
+===============
+
+teams
+
+
+containers:
+  - name: python-ml
+    image: {{ .Values.pythonMl.image }}
+    imagePullPolicy: {{ .Values.pythonMl.imagePullPolicy }}
+
+    ports:
+      - containerPort: {{ .Values.pythonMl.port }}
+
+    env:
+      - name: DB_HOST
+        value: {{ .Values.postgres.serviceName | quote }}
+
+      - name: DB_USER
+        value: {{ .Values.postgres.user | quote }}
+
+      - name: DB_PASSWORD
+        value: {{ .Values.postgres.password | quote }}
+
+      - name: DB_NAME
+        value: {{ .Values.postgres.database | quote }}
