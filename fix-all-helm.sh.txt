@@ -463,7 +463,40 @@ Then install again using the correct command:
 
 helm install customer-app ./customer-app
 After installation check:
+Delete the old resources and install fresh:
 
+
+
+kubectl delete pvc postgres-pvc
+Then:
+
+
+
+helm install customer-app ./customer-app
+Option 2 (Check what exists first)
+
+
+kubectl get pvc
+kubectl get pv
+helm list
+Option 3 (If a previous release exists)
+Uninstall it:
+
+
+
+helm uninstall customer-app
+Then:
+
+
+
+helm install customer-app ./customer-app
+First run these commands
+
+
+kubectl get pvc
+
+
+kubectl get all
 
 
 kubectl get pods
