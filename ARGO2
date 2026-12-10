@@ -1,0 +1,123 @@
+Problem 1: Namespace argocd does not exist
+You directly ran:
+
+
+
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+but the namespace was not created first.
+
+Create it:
+
+
+
+kubectl create namespace argocd
+Verify:
+
+
+
+kubectl get ns
+You should see:
+
+
+
+argocd
+default
+kube-system
+...
+Problem 2: CRD annotation size exceeded
+The error:
+
+
+
+metadata.annotations: Too long
+commonly happens with older Kubernetes versions when applying the full install manifest.
+
+Check your versions:
+
+
+
+kubectl version --short
+
+
+minikube version
+Clean Installation Procedure
+Step 1
+Create namespace:
+
+
+
+kubectl create namespace argocd
+Step 2
+Install ArgoCD CRDs separately:
+
+
+
+kubectl apply -k "github.com/argoproj/argo-cd/manifests/crds?ref=stable"
+If that succeeds:
+
+
+
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+ 
+Step 3
+Wait:
+
+
+
+kubectl get pods -n argocd -w
+Expected pods:
+
+
+
+argocd-server
+argocd-repo-server
+argocd-application-controller
+argocd-dex-server
+argocd-redis
+All should become:
+
+
+
+Running
+Step 4
+Verify:
+
+
+
+kubectl get all -n argocd
+Step 5
+Access UI:
+
+
+
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+Open:
+
+
+
+https://localhost:8080
+Step 6
+Get admin password:
+
+
+
+kubectl -n argocd get secret argocd-initial-admin-secret \
+-o jsonpath="{.data.password}" | base64 -d
+Before proceeding further
+Run these commands and paste the outputs:
+
+
+
+kubectl version --short
+
+
+minikube version
+
+
+kubectl get ns
+The CRD error may indicate a Kubernetes version compatibility issue, and those outputs will tell us the exact ArgoCD installation method to use for your cluster.
+
+
+
+
+
