@@ -363,3 +363,44 @@ spec:
 
 
 
+7777777777777777777777
+
+
+replicaCount: 1
+
+postgres:
+  image: hyareldocker1/postgres-ml
+  imagePullPolicy: IfNotPresent
+
+  serviceName: postgres-service
+  pvcName: postgres-pvc
+
+  port: 5432
+  user: postgres
+  password: postgres123
+  db: customer_db
+
+  storage: 5Gi
+  storageClassName: standard
+
+pythonMl:
+  image: hyareldocker1/python-ml
+  imagePullPolicy: IfNotPresent
+
+  port: 8000
+  serviceName: python-ml-service
+
+javaBackend:
+  image: hyareldocker1/java-backend:latest
+  imagePullPolicy: IfNotPresent
+
+  port: 8080
+  serviceName: java-backend-service
+
+reactFrontend:
+  image: hyareldocker1/react-frontend:latest
+  imagePullPolicy: IfNotPresent
+
+  port: 3000
+  nodePort: 30030
+  serviceName: react-frontend-service
