@@ -1,0 +1,574 @@
+================================================================================
+  HELM - FULL GUIDE - FROM ZERO TO 4 PODS RUNNING WITH HELM
+  Project: AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
+  4 Services: Postgres + Python-ML + Java-Backend + React-Frontend
+  OS: Ubuntu (your VM)
+================================================================================
+
+WHAT IS HELM? (1 line)
+  Helm = Package Manager for Kubernetes.
+  kubectl = you apply 4-5 YAML files one by one.
+  Helm    = you apply 1 CHART (1 folder) and it creates all 4 pods + services + PVC in one command.
+
+MY PLAN FOR YOUR 4 PODS WITH HELM:
+  1 Chart Name: customer-app
+  1 Chart contains 4 Deployments + 4 Services + 1 PVC
+  Order Helm creates them: Postgres (PVC first) -> Python-ML -> Java-Backend -> React-Frontend
+  Why this order? Python needs Postgres, Java needs Python + Postgres, React needs Java.
+  But Helm itself does not wait - so we also add nothing special, K8s will restart
+  pods until DB is ready, then all become Running. That is normal.
+
+================================================================================
+PART 0 - BEFORE YOU START - CHECK WHAT YOU HAVE
+================================================================================
+  kubectl get pods
+  kubectl get svc
+  kubectl get pvc
+  kubectl version
+  # You should see your 4 pods Running right now (from your photo).
+  # We will DELETE them in Part 2 and re-create them with Helm in Part 5.
+  # Do NOT delete them before Helm chart is ready.
+
+================================================================================
+PART 1 - INSTALL HELM ON UBUNTU - FULL DOWNLOAD + INSTALL (NO STEP SKIPPED)
+================================================================================
+  # --- Step 1.1 - Update Ubuntu ---
+  sudo apt update
+  sudo apt upgrade -y
+
+  # --- Step 1.2 - Install tools needed to download Helm ---
+  sudo apt install -y curl wget tar gzip git
+
+  # --- Step 1.3 - METHOD A (RECOMMENDED) - Install Helm from official script ---
+  # This downloads the package from https://get.helm.sh and installs it.
+  curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+  chmod 700 get_helm.sh
+  ./get_helm.sh
+  # What this script does inside:
+  #  1. Detects your OS = linux, Arch = amd64/arm64
+  #  2. Downloads helm-v3.x.x-linux-amd64.tar.gz from https://get.helm.sh
+  #  3. Extracts it, moves binary to /usr/local/bin/helm
+  #  4. Deletes temp files
+
+  # --- Step 1.3 - METHOD B (MANUAL DOWNLOAD - If Method A fails) - Do this instead ---
+  # 1. Go to https://github.com/helm/helm/releases and see latest version, e.g. v3.16.0
+  # 2. Download the .tar.gz for Linux:
+  #    wget https://get.helm.sh/helm-v3.16.0-linux-amd64.tar.gz
+  # 3. Extract:
+  #    tar -zxvf helm-v3.16.0-linux-amd64.tar.gz
+  # 4. You will get a folder: linux-amd64/helm
+  # 5. Move binary to /usr/local/bin:
+  #    sudo mv linux-amd64/helm /usr/local/bin/helm
+  # 6. Clean up:
+  #    rm -rf helm-v3.16.0-linux-amd64.tar.gz linux-amd64 get_helm.sh
+
+  # --- Step 1.3 - METHOD C (APT - Alternative, but version may be old) ---
+  # sudo apt install -y helm
+  # Use Method A or B, NOT Method C, for latest Helm 3.
+
+  # --- Step 1.4 - Verify Helm is installed ---
+  helm version
+  # Expected output: version.BuildInfo{Version:"v3.16.0", ...}
+  which helm
+  # Expected: /usr/local/bin/helm
+
+  # --- Step 1.5 - Check Helm can talk to your cluster ---
+  helm list
+  # Expected: NAME NAMESPACE REVISION UPDATED STATUS CHART APP VERSION (empty for now, that is OK)
+  kubectl cluster-info
+
+  # --- Step 1.6 - Helm completion (optional, but helpful) ---
+  helm completion bash >> ~/.bashrc
+  source ~/.bashrc
+
+================================================================================
+PART 2 - REMOVE OLD kubectl DEPLOYMENTS (YOUR PLAN)
+================================================================================
+  # Do this ONLY after Part 3 + Part 4 chart files are ready.
+  # This deletes the 4 pods you have Running now.
+  # WARNING: This will delete Postgres data if PVC is deleted. PVC is NOT deleted by
+  # 'kubectl delete deployment'. We delete PVC separately only if you want fresh DB.
+
+  kubectl get pods
+  kubectl get svc
+  kubectl get pvc
+  kubectl get deployments
+
+  # Delete in reverse order: React -> Java -> Python -> Postgres
+  kubectl delete deployment react-frontend-deployment
+  kubectl delete deployment java-backend-deployment
+  kubectl delete deployment python-ml-deployment
+  kubectl delete deployment postgres-deployment
+
+  kubectl delete service react-frontend-service
+  kubectl delete service java-backend-service
+  kubectl delete service python-ml-service
+  kubectl delete service postgres-service
+
+  # For FRESH start, also delete PVC (this erases DB data):
+  kubectl delete pvc postgres-pvc
+
+  # Verify everything is gone:
+  kubectl get pods
+  kubectl get svc
+  kubectl get pvc
+  # All 3 should show: No resources found.
+
+  # If you had other yaml files, also do:
+  # kubectl delete -f postgresql.yaml
+  # kubectl delete -f python-ml-deployment.yaml
+  # kubectl delete -f java-backend.yaml
+  # kubectl delete -f react-frontend.yaml
+
+================================================================================
+PART 3 - CREATE HELM CHART - FOLDER STRUCTURE
+================================================================================
+  # Go to your project folder:
+  cd ~/Desktop/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
+  # Or wherever your project is. Use: pwd
+
+  # Create chart with Helm command (this creates all folders + default files):
+  helm create customer-app
+
+  # You will get this structure:
+  # customer-app/
+  #   Chart.yaml
+  #   values.yaml
+  #   charts/
+  #   templates/
+  #     _helpers.tpl
+  #     deployment.yaml
+  #     service.yaml
+  #     serviceaccount.yaml
+  #     hpa.yaml
+  #     ingress.yaml
+  #     tests/
+  #   .helmignore
+
+  # Delete the default files we DON'T need (we will make our own 4-service files):
+  rm -f customer-app/templates/deployment.yaml
+  rm -f customer-app/templates/service.yaml
+  rm -f customer-app/templates/serviceaccount.yaml
+  rm -f customer-app/templates/hpa.yaml
+  rm -f customer-app/templates/ingress.yaml
+  rm -rf customer-app/templates/tests
+  rm -rf customer-app/charts
+
+  # Final structure we want:
+  # customer-app/
+  #   Chart.yaml
+  #   values.yaml
+  #   templates/
+  #     _helpers.tpl            (keep default, do not touch)
+  #     postgres-pvc.yaml
+  #     postgres-deployment.yaml
+  #     postgres-service.yaml
+  #     python-ml-deployment.yaml
+  #     python-ml-service.yaml
+  #     java-backend-deployment.yaml
+  #     java-backend-service.yaml
+  #     react-frontend-deployment.yaml
+  #     react-frontend-service.yaml
+
+================================================================================
+PART 4 - ALL CHART FILES - COPY EACH FILE EXACTLY
+================================================================================
+  # HOW TO CREATE EACH FILE WITHOUT NANO TYPING ERRORS:
+  # Use: cat > customer-app/Chart.yaml << 'EOF'  ... paste ... EOF
+  # Do NOT type line-by-line in nano. Copy-paste whole block in one go.
+
+  # ---------------- FILE 1: customer-app/Chart.yaml ----------------
+  # cat > customer-app/Chart.yaml << 'EOF'
+  apiVersion: v2
+  name: customer-app
+  description: Customer App - Postgres + Python-ML + Java + React
+  type: application
+  version: 1.0.0
+  appVersion: "1.0.0"
+  # EOF
+
+  # ---------------- FILE 2: customer-app/values.yaml ----------------
+  # THIS IS THE ONLY FILE YOU EDIT TO CHANGE IMAGES / PASSWORDS / PORTS.
+  # Templates below read values from here using {{ .Values.xxx }}
+  # cat > customer-app/values.yaml << 'EOF'
+  replicaCount: 1
+
+  postgres:
+    image: postgres:15
+    imagePullPolicy: IfNotPresent
+    port: 5432
+    user: postgres
+    password: postgres123
+    db: customer_db
+    storage: 5Gi
+    storageClassName: standard
+
+  pythonMl:
+    image: hyarelsonawane/customer-python:v1
+    imagePullPolicy: IfNotPresent
+    port: 8000
+    serviceName: python-ml-service
+
+  javaBackend:
+    image: hyareldocker1/java-backend:latest
+    imagePullPolicy: IfNotPresent
+    port: 8080
+    serviceName: java-backend-service
+
+  reactFrontend:
+    # CHANGE THIS to your real React image name. Check with: docker images
+    # If your React image is different, put that exact name here.
+    image: hyareldocker1/react-frontend:latest
+    imagePullPolicy: IfNotPresent
+    port: 3000
+    nodePort: 30300
+  # EOF
+
+  # ---------------- FILE 3: templates/postgres-pvc.yaml ----------------
+  apiVersion: v1
+  kind: PersistentVolumeClaim
+  metadata:
+    name: postgres-pvc
+    labels:
+      app: postgres
+  spec:
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: {{ .Values.postgres.storage }}
+    storageClassName: {{ .Values.postgres.storageClassName }}
+
+  # ---------------- FILE 4: templates/postgres-deployment.yaml ----------------
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: postgres-deployment
+    labels:
+      app: postgres
+  spec:
+    replicas: {{ .Values.replicaCount }}
+    selector:
+      matchLabels:
+        app: postgres
+    template:
+      metadata:
+        labels:
+          app: postgres
+      spec:
+        containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          imagePullPolicy: {{ .Values.postgres.imagePullPolicy }}
+          ports:
+          - containerPort: {{ .Values.postgres.port }}
+          env:
+          - name: POSTGRES_USER
+            value: {{ .Values.postgres.user | quote }}
+          - name: POSTGRES_PASSWORD
+            value: {{ .Values.postgres.password | quote }}
+          - name: POSTGRES_DB
+            value: {{ .Values.postgres.db | quote }}
+          volumeMounts:
+          - name: postgres-storage
+            mountPath: /var/lib/postgresql/data
+        volumes:
+        - name: postgres-storage
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+
+  # ---------------- FILE 5: templates/postgres-service.yaml ----------------
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: postgres-service
+    labels:
+      app: postgres
+  spec:
+    type: ClusterIP
+    selector:
+      app: postgres
+    ports:
+    - port: {{ .Values.postgres.port }}
+      targetPort: {{ .Values.postgres.port }}
+
+  # ---------------- FILE 6: templates/python-ml-deployment.yaml ----------------
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: python-ml-deployment
+    labels:
+      app: python-ml
+  spec:
+    replicas: {{ .Values.replicaCount }}
+    selector:
+      matchLabels:
+        app: python-ml
+    template:
+      metadata:
+        labels:
+          app: python-ml
+      spec:
+        containers:
+        - name: python-ml
+          image: {{ .Values.pythonMl.image }}
+          imagePullPolicy: {{ .Values.pythonMl.imagePullPolicy }}
+          ports:
+          - containerPort: {{ .Values.pythonMl.port }}
+          env:
+          - name: DB_HOST
+            value: "postgres-service"
+          - name: DB_PORT
+            value: {{ .Values.postgres.port | quote }}
+          - name: DB_NAME
+            value: {{ .Values.postgres.db | quote }}
+          - name: DB_USER
+            value: {{ .Values.postgres.user | quote }}
+          - name: DB_PASSWORD
+            value: {{ .Values.postgres.password | quote }}
+
+  # ---------------- FILE 7: templates/python-ml-service.yaml ----------------
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: {{ .Values.pythonMl.serviceName }}
+    labels:
+      app: python-ml
+  spec:
+    type: ClusterIP
+    selector:
+      app: python-ml
+    ports:
+    - port: {{ .Values.pythonMl.port }}
+      targetPort: {{ .Values.pythonMl.port }}
+
+  # ---------------- FILE 8: templates/java-backend-deployment.yaml ----------------
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: java-backend-deployment
+    labels:
+      app: java-backend
+  spec:
+    replicas: {{ .Values.replicaCount }}
+    selector:
+      matchLabels:
+        app: java-backend
+    template:
+      metadata:
+        labels:
+          app: java-backend
+      spec:
+        containers:
+        - name: java-backend
+          image: {{ .Values.javaBackend.image }}
+          imagePullPolicy: {{ .Values.javaBackend.imagePullPolicy }}
+          ports:
+          - containerPort: {{ .Values.javaBackend.port }}
+          env:
+          - name: SPRING_DATASOURCE_URL
+            value: "jdbc:postgresql://postgres-service:{{ .Values.postgres.port }}/{{ .Values.postgres.db }}"
+          - name: SPRING_DATASOURCE_USERNAME
+            value: {{ .Values.postgres.user | quote }}
+          - name: SPRING_DATASOURCE_PASSWORD
+            value: {{ .Values.postgres.password | quote }}
+          - name: AI_SERVICE_URL
+            value: "http://{{ .Values.pythonMl.serviceName }}:{{ .Values.pythonMl.port }}"
+          - name: SERVER_PORT
+            value: {{ .Values.javaBackend.port | quote }}
+
+  # ---------------- FILE 9: templates/java-backend-service.yaml ----------------
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: {{ .Values.javaBackend.serviceName }}
+    labels:
+      app: java-backend
+  spec:
+    type: ClusterIP
+    selector:
+      app: java-backend
+    ports:
+    - port: {{ .Values.javaBackend.port }}
+      targetPort: {{ .Values.javaBackend.port }}
+
+  # ---------------- FILE 10: templates/react-frontend-deployment.yaml ----------------
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: react-frontend-deployment
+    labels:
+      app: react-frontend
+  spec:
+    replicas: {{ .Values.replicaCount }}
+    selector:
+      matchLabels:
+        app: react-frontend
+    template:
+      metadata:
+        labels:
+          app: react-frontend
+      spec:
+        containers:
+        - name: react-frontend
+          image: {{ .Values.reactFrontend.image }}
+          imagePullPolicy: {{ .Values.reactFrontend.imagePullPolicy }}
+          ports:
+          - containerPort: {{ .Values.reactFrontend.port }}
+          env:
+          - name: REACT_APP_API_URL
+            value: "http://{{ .Values.javaBackend.serviceName }}:{{ .Values.javaBackend.port }}"
+
+  # ---------------- FILE 11: templates/react-frontend-service.yaml ----------------
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: react-frontend-service
+    labels:
+      app: react-frontend
+  spec:
+    type: NodePort
+    selector:
+      app: react-frontend
+    ports:
+    - port: {{ .Values.reactFrontend.port }}
+      targetPort: {{ .Values.reactFrontend.port }}
+      nodePort: {{ .Values.reactFrontend.nodePort }}
+
+  # IMPORTANT: Why we use values.yaml?
+  # If tomorrow you change password to "newpass123", you change ONLY values.yaml,
+  # NOT 4 files. Then run: helm upgrade customer-app ./customer-app
+  # Helm will update all 4 pods automatically.
+
+================================================================================
+PART 5 - CHECK CHART BEFORE DEPLOYING (DO NOT SKIP)
+================================================================================
+  # Step 5.1 - Lint - checks for syntax errors:
+  helm lint ./customer-app
+  # Expected: 1 chart(s) linted, 0 chart(s) failed
+
+  # Step 5.2 - Template - see what YAML Helm will actually create:
+  helm template customer-app ./customer-app
+  # Check: Does it show postgres-pvc, 4 Deployments, 4 Services?
+  # Check: Is DB user = postgres, password = postgres123, db = customer_db everywhere?
+  # Check: Is AI_SERVICE_URL = http://python-ml-service:8000 ?
+
+  # Step 5.3 - Dry-run - pretend to install, don't actually create pods:
+  helm install customer-app ./customer-app --dry-run --debug
+  # If this shows no error, you are safe to install for real.
+
+================================================================================
+PART 6 - DEPLOY WITH HELM - FIRST INSTALL (4 PODS IN 1 COMMAND)
+================================================================================
+  # Step 6.1 - Install:
+  helm install customer-app ./customer-app
+
+  # What Helm does now:
+  #  1. Creates postgres-pvc
+  #  2. Creates postgres-deployment + postgres-service
+  #  3. Creates python-ml-deployment + python-ml-service
+  #  4. Creates java-backend-deployment + java-backend-service
+  #  5. Creates react-frontend-deployment + react-frontend-service
+  # Total: 1 PVC + 4 Deployments + 4 Services = 9 resources in 1 command
+
+  # Step 6.2 - Check Helm release:
+  helm list
+  helm status customer-app
+
+  # Step 6.3 - Check pods (wait 30-60 seconds):
+  kubectl get pods -w
+  kubectl get svc
+  kubectl get pvc
+
+  # Expected after 1-2 minutes:
+  # postgres-deployment-xxx       1/1 Running
+  # python-ml-deployment-xxx      1/1 Running
+  # java-backend-deployment-xxx   1/1 Running
+  # react-frontend-deployment-xxx 1/1 Running
+  # postgres-pvc                    Bound
+
+  # Step 6.4 - Check logs if any pod is CrashLoopBackOff:
+  kubectl logs -f deployment/postgres-deployment
+  kubectl logs -f deployment/python-ml-deployment
+  kubectl logs -f deployment/java-backend-deployment
+  kubectl logs -f deployment/react-frontend-deployment
+  kubectl describe pod <pod-name>
+
+  # Step 6.5 - Open React in browser:
+  minikube service react-frontend-service --url
+  # OR if not minikube:
+  # kubectl get svc react-frontend-service
+  # Open http://<NODE-IP>:30300
+
+================================================================================
+PART 7 - AFTER DEPLOY - DAILY HELM COMMANDS (UPGRADE / ROLLBACK / UNINSTALL)
+================================================================================
+  # --- Change something? e.g. change image or password in values.yaml ---
+  # 1. Edit values.yaml
+  # 2. Then:
+  helm upgrade customer-app ./customer-app
+  kubectl get pods -w
+
+  # --- Upgrade with a different values file (e.g. for production) ---
+  # helm upgrade customer-app ./customer-app -f my-prod-values.yaml
+
+  # --- See what changed in this release ---
+  helm history customer-app
+  helm get values customer-app
+  helm get manifest customer-app
+
+  # --- Something broke after upgrade? Rollback to previous version ---
+  helm rollback customer-app 1
+  # 1 = revision number from 'helm history'. Use 1 for first install.
+
+  # --- Uninstall everything (all 4 pods + services + PVC) in 1 command ---
+  helm uninstall customer-app
+  kubectl get pods
+  kubectl get pvc
+  # If PVC still exists after uninstall (Helm keeps PVC by design sometimes):
+  kubectl delete pvc postgres-pvc
+
+  # --- Re-install after uninstall ---
+  helm install customer-app ./customer-app
+
+================================================================================
+PART 8 - TROUBLESHOOTING - IF HELM FAILS
+================================================================================
+  # Error: "cannot re-use a name that is still in use"
+  # Reason: Old release with same name exists.
+  # Fix: helm list -a  |  helm uninstall customer-app  |  helm install customer-app ./customer-app
+
+  # Error: "postgres-pvc already exists"
+  # Reason: You deleted pods but not PVC.
+  # Fix: kubectl delete pvc postgres-pvc  OR  helm uninstall customer-app --keep-history
+
+  # Error: "template: ... function ... not defined" / YAML error
+  # Reason: Typo in {{ .Values.xxx }} - missing } or wrong name.
+  # Fix: helm lint ./customer-app  |  helm template customer-app ./customer-app
+
+  # Error: Pod is CrashLoopBackOff after Helm install
+  # Reason: Same as before - DB user/pass mismatch or image name wrong.
+  # Fix: kubectl logs deployment/java-backend-deployment
+  #      Check values.yaml: postgres.user/password/db must match everywhere.
+
+  # Error: helm: command not found
+  # Reason: Helm not in PATH or install failed.
+  # Fix: ls -l /usr/local/bin/helm  |  Re-do Part 1 Method B.
+
+================================================================================
+PART 9 - FINAL CHECKLIST - TICK EACH BOX
+================================================================================
+  [ ] helm version shows v3.x.x
+  [ ] helm lint ./customer-app = 0 failed
+  [ ] helm template shows 1 PVC + 4 Deployments + 4 Services
+  [ ] values.yaml: postgres user=postgres, password=postgres123, db=customer_db
+  [ ] values.yaml: python image = hyarelsonawane/customer-python:v1
+  [ ] values.yaml: java image = hyareldocker1/java-backend:latest
+  [ ] values.yaml: react image = YOUR real react image (check docker images)
+  [ ] Old kubectl pods deleted (Part 2)
+  [ ] helm install customer-app ./customer-app done
+  [ ] kubectl get pods = 4x Running
+  [ ] kubectl get pvc = Bound
+  [ ] React opens on :30300
+
+  DONE BOSS - You moved from kubectl (4 files, 4 commands) to Helm (1 chart, 1 command).
