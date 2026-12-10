@@ -1,0 +1,192 @@
+Phase 3: Deploy Without ArgoCD
+Deploy manually once.
+
+Step 7: Install Helm Chart
+
+
+helm install customer-app ./customer-app
+Step 8: Verify Deployments
+
+
+kubectl get deployments
+ 
+Should show:
+
+
+
+postgres
+python-ml
+java-backend
+react-frontend
+Step 9: Verify Pods
+
+
+kubectl get pods
+Expected:
+
+
+
+Running
+Running
+Running
+Running
+Not:
+
+
+
+CrashLoopBackOff
+ImagePullBackOff
+Error
+Step 10: Describe Failed Pod
+If any pod fails:
+
+
+
+kubectl describe pod POD_NAME
+and:
+
+
+
+kubectl logs POD_NAME
+Fix all issues before moving to ArgoCD.
+
+Phase 4: Push to GitHub
+ArgoCD should deploy from Git.
+
+Repository structure:
+
+
+
+customer-app/
+│
+├── Chart.yaml
+├── values.yaml
+├── templates/
+│
+├── postgres-deployment.yaml
+├── postgres-service.yaml
+├── postgres-pvc.yaml
+│
+├── python-ml-deployment.yaml
+├── python-ml-service.yaml
+│
+├── java-backend-deployment.yaml
+├── java-backend-service.yaml
+│
+├── react-frontend-deployment.yaml
+└── react-frontend-service.yaml
+Commit:
+
+
+
+git add .
+git commit -m "Initial Helm deployment"
+git push origin main
+Phase 5: Install ArgoCD
+Create namespace:
+
+
+
+kubectl create namespace argocd
+Install:
+
+
+
+kubectl apply -n argocd \
+-f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+Wait:
+
+
+
+kubectl get pods -n argocd
+All should become:
+
+
+
+Running
+Phase 6: Access ArgoCD
+Port forward:
+
+
+
+kubectl port-forward svc/argocd-server \
+-n argocd 8080:443
+Open:
+
+
+
+https://localhost:8080
+Get password:
+
+
+
+kubectl \
+-n argocd \
+get secret argocd-initial-admin-secret \
+-o jsonpath="{.data.password}" | base64 -d
+Login:
+
+
+
+Username: admin
+Password: <output password>
+Phase 7: Create Application
+
+
+argocd app create customer-app \
+--repo https://github.com/YOUR_USERNAME/YOUR_REPO.git \
+--path customer-app \
+--dest-server https://kubernetes.default.svc \
+--dest-namespace default
+Or through the UI:
+
+Application Name: customer-app
+Project: default
+Sync Policy: Automatic
+Repository URL: your GitHub repository
+Path: customer-app
+Namespace: default
+Phase 8: Sync
+
+
+argocd app sync customer-app
+Check:
+
+
+
+argocd app get customer-app
+Expected:
+
+
+
+Healthy
+Synced
+Recommended checkpoint
+Do not install ArgoCD yet.
+
+First complete:
+
+
+
+helm lint ./customer-app
+helm install customer-app ./customer-app
+kubectl get pods
+kubectl get svc
+kubectl get pvc
+kubectl get deployments
+When all four applications are running successfully in Kubernetes, then move to ArgoCD. This reduces troubleshooting by about 80% because you'll know whether a problem is in Kubernetes/Helm or in ArgoCD GitOps synchronization.
+
+
+
+
+
+
+Show the correct GitHub repo structure
+
+Create an Argo CD Application manifest
+
+Review my Helm chart files step by step
+
+
+
+
