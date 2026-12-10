@@ -17,19 +17,18 @@ spec:
       containers:
       - name: java-backend
         image: hyareldocker1/java-backend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080
         env:
-        # 1. Connect to Postgres
         - name: SPRING_DATASOURCE_URL
-          value: jdbc:postgresql://postgres-service:5432/appdb
+          value: "jdbc:postgresql://postgres-service:5432/customer_db"
         - name: SPRING_DATASOURCE_USERNAME
-          value: appuser
+          value: "postgres"
         - name: SPRING_DATASOURCE_PASSWORD
-          value: changeme123
-        # 2. Connect to Python-ML / FastAPI
+          value: "postgres123"
         - name: AI_SERVICE_URL
-          value: http://python-ml-service:8000
-        # 3. Port inside container
+          value: "http://python-ml-service:8000"
         - name: SERVER_PORT
           value: "8080"
+
