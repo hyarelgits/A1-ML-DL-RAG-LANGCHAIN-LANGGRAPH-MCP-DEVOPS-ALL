@@ -1,0 +1,263 @@
+
+Great. Your screenshot shows the ArgoCD services are created correctly.
+
+The important service is:
+
+
+
+argocd-server   ClusterIP   10.108.37.62   80/TCP,443/TCP
+Now let's check why the UI is not opening.
+
+Step 1: Verify the ArgoCD server pod
+Run:
+
+
+
+kubectl get pod -n argocd | grep argocd-server
+Expected:
+
+
+
+argocd-server-xxxxx    1/1    Running
+Step 2: Start port-forward again
+Open a new terminal and keep it running:
+
+
+
+kubectl port-forward svc/argocd-server -n argocd 9090:443
+You should see:
+
+
+
+Forwarding from 127.0.0.1:9090 -> 8080
+Do not stop this command.
+
+Step 3: Test connectivity from the VM
+Instead of the browser, test locally:
+
+
+
+curl -k https://localhost:9090
+or
+
+
+
+curl -k https://127.0.0.1:9090
+If ArgoCD is working, you will receive HTML content.
+
+Step 4: If using Firefox inside the Ubuntu VM
+Open:
+
+
+
+https://localhost:9090
+Not
+
+
+
+https://192.168.11.157:9090
+Because normal kubectl port-forward binds only to localhost.
+
+Step 5: If accessing from Windows host
+Use:
+
+
+
+kubectl port-forward --address 0.0.0.0 svc/argocd-server -n argocd 9090:443
+Then open:
+
+
+
+https://192.168.11.157:9090
+from Windows.
+
+Step 6: Verify Minikube and ArgoCD health
+Run:
+
+
+
+kubectl get pods -n argocd
+
+
+kubectl get svc argocd-server -n argocd
+
+
+kubectl logs -n argocd deployment/argocd-server --tail=50
+If the browser still cannot connect, paste the output of:
+
+
+
+curl -k https://localhost:9090
+and
+
+
+
+kubectl logs -n argocd deployment/argocd-server --tail=50
+That will tell us whether the issue is the port-forwarding, the browser path, or the ArgoCD server itself.
+
+
+
+
+
+
+image.png
+Excellent! ✅
+
+From your screenshot, Argo CD is working successfully and the login page is open at:
+
+
+
+https://localhost:9090
+You are now at the Argo CD login screen.
+
+Get the Admin Password
+Run this command in your terminal:
+
+
+
+kubectl -n argocd get secret argocd-initial-admin-secret \
+-o jsonpath="{.data.password}" | base64 -d && echo
+Use:
+
+
+
+Username: admin
+Password: <output of above command>
+After Login
+Click:
+
+
+
++ NEW APP
+Fill the fields as follows.
+
+General
+
+
+Application Name:
+customer-app
+
+
+Project Name:
+default
+
+
+Sync Policy:
+Automatic
+✅ Check:
+
+
+
+Auto Create Namespace
+Source
+Repository URL:
+
+
+
+https://github.com/hyarelgits/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git
+Revision:
+
+
+
+hyarel
+ 
+or
+
+
+
+main
+(use the branch where your Helm chart exists)
+
+Path:
+
+
+
+customer-app
+Destination
+Cluster URL:
+
+
+
+https://kubernetes.default.svc
+Namespace:
+
+
+
+default
+Create Application
+Click:
+
+
+
+CREATE
+If Repository Is Private
+Generate a GitHub Personal Access Token:
+
+GitHub → Settings → Developer Settings → Personal Access Tokens → Fine-grained Token
+
+Permissions:
+
+
+
+Repository Contents: Read
+Metadata: Read
+Then in Argo CD:
+
+
+
+Settings
+Repositories
+Connect Repo
+Use:
+
+
+
+HTTPS
+Repository URL
+GitHub Username
+GitHub Token
+ 
+After Creating the App
+Click:
+
+
+
+SYNC
+Then:
+
+
+
+SYNCHRONIZE
+You should start seeing:
+
+
+
+Deployment
+Service
+PVC
+Pods
+for:
+
+PostgreSQL
+Python ML
+Java Backend
+React Frontend
+Before creating the application
+Run:
+
+
+
+kubectl -n argocd get secret argocd-initial-admin-secret \
+-o jsonpath="{.data.password}" | base64 -d && echo
+Login first, and then send a screenshot of the Argo CD dashboard after login. I will guide you through creating the application field by field so there are no mistakes.
+
+
+
+
+
+
+
+
+
+
+AI-generated content may be incorrect
