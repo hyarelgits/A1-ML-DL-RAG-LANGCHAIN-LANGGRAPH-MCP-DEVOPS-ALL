@@ -1,3 +1,78 @@
+Ubuntu's default APT repository does not contain Helm:
+
+
+
+E: Unable to locate package helm
+You already installed Helm manually with:
+
+
+
+sudo mv linux-amd64/helm /usr/local/bin/helm
+So first check whether Helm is already working:
+
+
+
+helm version
+or
+
+
+
+which helm
+Expected:
+
+
+
+/usr/local/bin/helm
+and
+
+
+
+version.BuildInfo{Version:"v3.16.0", ...}
+If Helm is not found, install it properly:
+
+
+
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+Verify:
+
+
+
+helm version
+If you want APT installation, add the Helm repo first:
+
+
+
+curl https://baltocdn.com/helm/signing.asc | sudo gpg --dearmor -o /usr/share/keyrings/helm.gpg
+ 
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" | sudo tee /etc/apt/sources.list.d/helm-stable-debian.list
+ 
+sudo apt update
+ 
+sudo apt install helm -y
+For your current situation, run:
+
+
+
+helm version
+If it shows a version, Helm is already installed and you can continue with:
+
+
+
+helm create ai-app
+Paste the output of:
+
+
+
+helm version
+and I'll confirm whether Helm is installed correctly.
+
+
+
+
+
+
+
+
 ================================================================================
   HELM - FULL GUIDE - FROM ZERO TO 4 PODS RUNNING WITH HELM
   Project: AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
