@@ -1,0 +1,57 @@
+So stop using:
+
+
+
+helm upgrade customer-app ./customer-app
+because upgrade only works when a release already exists.
+
+Run these commands now
+From:
+
+
+
+cd /home/devops/Desktop/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL
+Check the chart:
+
+
+
+helm lint ./customer-app
+If lint passes, install:
+
+
+
+helm install customer-app ./customer-app
+If install fails, copy the complete error.
+
+Also run
+
+
+helm list -A
+and
+
+
+
+kubectl get nodes
+Expected:
+
+
+
+STATUS   ROLES           AGE
+Ready    control-plane
+or for Minikube:
+
+
+
+minikube   Ready
+If install succeeds
+Check:
+
+
+
+helm list
+
+
+kubectl get pods
+
+
+kubectl get svc
