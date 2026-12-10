@@ -254,10 +254,45 @@ Login first, and then send a screenshot of the Argo CD dashboard after login. I 
 
 
 
+999999999999999999''
+
+Repository URL:
 
 
 
+https://github.com/hyarelgits/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git
+Since the repository is public, leave username and password empty and click:
 
 
 
-AI-generated content may be incorrect
+CONNECT
+If that fails, run this command from the VM:
+
+
+
+argocd repo add https://github.com/hyarelgits/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git
+Also verify ArgoCD can reach GitHub:
+
+
+
+kubectl exec -it -n argocd deployment/argocd-repo-server -- git ls-remote https://github.com/hyarelgits/AI-ML-DL-RAG-LANGCHAIN-LANGGRAPH-MCP-DEVOPS-ALL.git
+Before creating the application
+Show me a screenshot of:
+
+
+
+Settings → Repositories
+or paste:
+
+
+
+kubectl get pods -n argocd
+and
+
+
+
+kubectl logs -n argocd deployment/argocd-repo-server --tail=50
+If the repository connects successfully, the next step will be creating the customer-app ArgoCD Application and syncing your React, Java, FastAPI, and PostgreSQL deployments automatically from GitHub.
+
+
+
