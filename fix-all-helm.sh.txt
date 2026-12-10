@@ -265,3 +265,101 @@ containers:
 
       - name: DB_NAME
         value: {{ .Values.postgres.database | quote }}
+
+
+
+
+oooooooooooooooooooooooooooooo
+
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: python-ml-deployment
+  labels:
+    app: python-ml
+
+spec:
+  replicas: {{ .Values.replicaCount }}
+
+  selector:
+    matchLabels:
+      app: python-ml
+
+  template:
+    metadata:
+      labels:
+        app: python-ml
+
+    spec:
+      containers:
+        - name: python-ml
+          image: {{ .Values.pythonMl.image }}
+          imagePullPolicy: {{ .Values.pythonMl.imagePullPolicy }}
+
+          ports:
+            - containerPort: {{ .Values.pythonMl.port }}
+
+          env:
+            - name: DB_HOST
+              value: {{ .Values.postgres.serviceName | quote }}
+
+            - name: DB_USER
+              value: {{ .Values.postgres.user | quote }}
+
+            - name: DB_PASSWORD
+              value: {{ .Values.postgres.password | quote }}
+
+            - name: DB_NAME
+              value: {{ .Values.postgres.database | quote }}
+
+
+
+===================================================================
+
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: python-ml-deployment
+  labels:
+    app: python-ml
+
+spec:
+  replicas: {{ .Values.replicaCount }}
+
+  selector:
+    matchLabels:
+      app: python-ml
+
+  template:
+    metadata:
+      labels:
+        app: python-ml
+
+    spec:
+      containers:
+        - name: python-ml
+          image: {{ .Values.pythonMl.image }}
+          imagePullPolicy: {{ .Values.pythonMl.imagePullPolicy }}
+
+          ports:
+            - containerPort: {{ .Values.pythonMl.port }}
+
+          env:
+            - name: DB_HOST
+              value: {{ .Values.postgres.serviceName | quote }}
+
+            - name: DB_USER
+              value: {{ .Values.postgres.user | quote }}
+
+            - name: DB_PASSWORD
+              value: {{ .Values.postgres.password | quote }}
+
+            - name: DB_NAME
+              value: {{ .Values.postgres.database | quote }}
+
+
+
