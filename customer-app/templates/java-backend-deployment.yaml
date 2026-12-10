@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java-backend-deployment
+  labels:
+    app: java-backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: java-backend
+  template:
+    metadata:
+      labels:
+        app: java-backend
+    spec:
+      containers:
+      - name: java-backend
+        image: {{ .Values.javaBackend.image }}
+        imagePullPolicy: {{ .Values.javaBackend.imagePullPolicy }}
+        ports:
+        - containerPort: {{ .Values.javaBackend.port }}
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:postgresql://postgres-service:{{ .Values.postgres.port }}/{{ .Values.postgres.db }}"
+        - name: SPRING_DATASOURCE_USERNAME
+          value: {{ .Values.postgres.user | quote }}
+        - name: SPRING_DATASOURCE_PASSWORD
+          value: {{ .Values.postgres.password | quote }}
+        - name: AI_SERVICE_URL
+          value: "http://{{ .Values.pythonMl.serviceName }}:{{ .Values.pythonMl.port }}"
+        - name: SERVER_PORT
+          value: {{ .Values.javaBackend.port | quote }}
